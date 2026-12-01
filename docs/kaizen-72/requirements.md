@@ -4,7 +4,7 @@
 
 - 対象Issue: #72
 - 状態: 合意済み
-- 合意日・合意対象: 2026-11-27、HTMLレポート化、所見品質、セッション構成表示の追加フィードバックを反映した要求書全体。
+- 合意日・合意対象: 2026-11-27のHTMLレポート化、所見品質、セッション構成表示と、2026-12-01のADR 0016・0017による索引付き中間サマリ、property・targetの根拠。
 
 ## 背景・目的
 
@@ -60,6 +60,8 @@
 ### REQ-004: 大量ログの分析
 
 - 大量のログ全体を一度にコンテキストへ入れずに分析できる。
+- 選択したフィードバックの連鎖を中間サマリへ保存し、問題の性質と指摘対象を持つ索引から、横断分析に必要な中間サマリだけを選べる。
+- バッチの完了範囲と対象ハッシュを保存し、新しいCodexセッションから処理済みの原文を読み直さずに再開できる。
 - 代表的な大量ログの分析でコンテキスト圧縮が起きないか検証し、結果を確認できる。
 
 ### REQ-005: 公式プラクティスを根拠とした評価
@@ -98,6 +100,8 @@
 
 - [会話ログ記録機構の検証](../testing/conversation-audit.md)
 - [ADR 0009: 会話の監査ログは、記録済みの発言を残して更新する](../adr/0009-update-conversation-audit-incrementally.md)
+- [ADR 0016: 会話分析に索引付き中間サマリを使う](../adr/0016-use-indexed-intermediate-summaries.md)
+- [ADR 0017: 会話振り返りのpropertyとtargetを根拠から定める](../adr/0017-ground-conversation-review-properties-and-targets.md)
 - [初回の振り返りレポート](../conversation-reviews/2026-11-26-kaizen-73-docs-49-env-28.md)
 - [OpenAI: Codex best practices](https://developers.openai.com/codex/learn/best-practices)
 - [OpenAI: Prompting Codex](https://developers.openai.com/codex/prompting)

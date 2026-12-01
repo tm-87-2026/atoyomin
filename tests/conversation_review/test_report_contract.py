@@ -12,6 +12,10 @@ TEMPLATE = (
     REPOSITORY_ROOT
     / ".agents/skills/conversation-review/references/report-template.md"
 )
+INTERMEDIATE_SUMMARY = (
+    REPOSITORY_ROOT
+    / ".agents/skills/conversation-review/references/intermediate-summary.md"
+)
 
 
 class ReportContractTest(unittest.TestCase):
@@ -23,6 +27,7 @@ class ReportContractTest(unittest.TestCase):
 
         cls.skill = SKILL.read_text(encoding="utf-8")
         cls.template = TEMPLATE.read_text(encoding="utf-8")
+        cls.intermediate_summary = INTERMEDIATE_SUMMARY.read_text(encoding="utf-8")
 
     def test_skill_limits_evaluation_and_preserves_long_log_controls(self) -> None:
         """人間だけを評価し、長いログの既存安全策を維持する。"""
@@ -30,7 +35,9 @@ class ReportContractTest(unittest.TestCase):
         required = (
             "評価対象は人間の指示、判断、提案した進め方だけ",
             "Codexの応答は、人間が何へ反応したかを理解する前後文脈",
-            "この二段階を省略しない",
+            "索引付き中間サマリ",
+            "新しいCodexセッションで再開",
+            "チェックポイントと索引を先に読み",
             "境界の重複部分",
             "コンテキスト圧縮",
             "部分結果を完成扱いしない",
@@ -38,6 +45,24 @@ class ReportContractTest(unittest.TestCase):
         for phrase in required:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.skill)
+
+    def test_intermediate_summary_keeps_episode_detail_and_search_index_separate(self) -> None:
+        """中間サマリが再開に必要な詳細と、小さな検索索引を分離する。"""
+
+        for phrase in (
+            "target_context",
+            "feedback_rounds",
+            "source_turns",
+            "substance_preserving_revision",
+            "explicit_approval",
+            "property",
+            "target",
+            "team_emergent",
+            "チェックポイント",
+            "処理済みの原文を読み直さず",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.intermediate_summary)
 
     def test_template_uses_point_first_structure_and_traceable_findings(self) -> None:
         """継続・改善を主軸に、横断所見から全根拠へ戻れる。"""
