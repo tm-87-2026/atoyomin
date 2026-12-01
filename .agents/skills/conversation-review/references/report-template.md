@@ -6,13 +6,13 @@
 
 - `title`、`generated_at`、`period`、`summary`: 読者向けの概要。`title` は日付または期間とレポート目的を簡潔に示し、対象ブランチを列挙しない。
 - `targets`: `version: 1` と、repository、追跡中の `docs/audit/*.jsonl` path、SHA-256、`matched` または `manual` methodを持つ完成対象。manualにはreasonを付ける。
-- `metrics`: ログごとの一意なidとlabel、sessions、human_turns、codex_turns、rallies、confirmation_adopted、long_sessions、longest_messages、longest_characters、correction_adopted、repetition_adopted。
+- `metrics`: ログごとの一意なidとlabel、セッション配列の`sessions`、human_turns、codex_turns、rallies、confirmation_adopted、longest_messages、longest_characters、correction_adopted、repetition_adopted。各セッションは一意なsession_idと非負整数のrallies、messages、charactersを持つ。配列のラリー合計はログのralliesと、発言数・文字数の最大値はlongest_messages・longest_charactersと一致させる。
 - `evidence`: 一意なid、`speaker: human`、log、session_id、line、必要最小限のquote。
 - `findings`: 一意なid、continueまたはimproveのkind、title、observation、interpretation、proposal、scope、`reusable: true`、`actionable: true`、`evidence_complete: true`、claims。各claimは一意なid、text、1件以上の実在するevidence_idsを持つ。improveは `practice_applicable: true` と、id、HTTP/HTTPS url、official_statement、log_inference、applicability、unknown_conditionsを持つpracticeも必要。
 - `actions`: instruction、prior_judgment、intervention、habitのkind、text、確定所見を指すfinding_id。所見も行動も0件を許容する。
 - `limitations`: 不明・未分析・失敗・限界を読者向けに短く示す文字列配列。
 
-人間・ログ・外部資料由来の文字列はすべて通常の文字列値にし、HTML、CSS、SVG断片を入力しない。秘密情報、対象ログ全文、中間分析結果を含めない。生成器は表示値をエスケープし、外部URLをHTTP/HTTPSへ限定し、固定targetsコメント、カード、SVG、閉じた詳細、補助表を同じ入力から作る。出力先は必ず未作成の `.html` パスにする。
+人間・ログ・外部資料由来の文字列はすべて通常の文字列値にし、HTML、CSS、SVG断片を入力しない。秘密情報、対象ログ全文、中間分析結果を含めない。生成器は表示値をエスケープし、外部URLをHTTP/HTTPSへ限定し、固定targetsコメント、カード、セッション構成帯、SVG、閉じた詳細、補助表を同じ入力から作る。セッション構成帯はログごとにセッション総数を示し、区画幅をラリー数に比例させる。0ラリーのセッションは専用マーカーと補助表に残す。出力先は必ず未作成の `.html` パスにする。
 
 ## 既存Markdownの互換資料
 
@@ -47,15 +47,15 @@
 | 訂正・介入 | 人間が方針・事実・実行を止める、戻す、否定する、変更する発言候補と、前後文脈で採用した数 | 人間が進行を立て直した箇所や、同じ論点で介入が続いた範囲 |
 | 確認質問 | Codexが人間の選択・情報・許可を待った質問候補と、前後文脈で採用した数 | 判断待ちや情報不足で作業が止まった箇所 |
 | 人間の指示の反復 | 同じ目的・制約・訂正を人間が再度伝えた発言 | 制約が伝わらず再提示された可能性のある論点と、その間の応答 |
-| セッションの長大化 | セッション別の発言数、本文文字数、ラリー数 | 合意や話題の境界を詳しく確認する長いセッション |
+| セッション構成 | セッション別の発言数、本文文字数、ラリー数 | ログ内のセッション構成と、合意や話題の境界を詳しく確認する位置 |
 
 ### ログ別ダッシュボード
 
 1行を1ブランチ・ログとして比較する。率は分子と分母を併記し、判定不能・取得不能を0に置き換えない。`読む入口・探せること` には、ログ、`session_id`、行番号または範囲と、その位置で確認できる論点を書く。
 
-| ブランチ・ログ | 規模（セッション／人間ターン／Codexターン） | ラリー（件数／セッション） | 訂正・介入（機械候補／文脈上の採用／採用率（採用÷人間ターン）） | 確認質問（機械候補／文脈上の採用／採用率（採用÷Codexターン）） | 反復（採用／採用率（採用÷人間ターン）） | 長大化（該当セッション／全セッション、最長の発言数・文字数） | 読む入口・探せること |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [ブランチ・追跡ログパス] | [N／N／N] | [N／N = N.NN] | [N／N／N÷N = N.N%] | [N／N／N÷N = N.N%] | [N／N÷N = N.N%] | [N／N、N発言・N文字] | [`session_id=[ID]`、行N-M — 探せること] |
+| ブランチ・ログ | セッション構成（総数、セッション別ラリー・発言・文字数） | ラリー（件数／セッション） | 訂正・介入（機械候補／文脈上の採用／採用率（採用÷人間ターン）） | 確認質問（機械候補／文脈上の採用／採用率（採用÷Codexターン）） | 反復（採用／採用率（採用÷人間ターン）） | 読む入口・探せること |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ブランチ・追跡ログパス] | [全Nセッション。各session_id: Nラリー・N発言・N文字] | [N／N = N.NN] | [N／N／N÷N = N.N%] | [N／N／N÷N = N.N%] | [N／N÷N = N.N%] | [`session_id=[ID]`、行N-M — 探せること] |
 
 全体合計（補助）: [対象ログ数、セッション数、各シグナルの合計。ログ別の差を隠さない範囲で示す]
 
@@ -68,7 +68,7 @@
 [ブランチ・ログB]  ████████              [棒。末尾に表と同じ正確なラリー数]
 ```
 
-[訂正・介入率、確認質問率、反復率、長大化も比較する価値がある場合は、件数と同じ軸へ混ぜず、別の表または等幅グラフにする。]
+[訂正・介入率、確認質問率、反復率も比較する価値がある場合は、件数と同じ軸へ混ぜず、別の表または等幅グラフにする。]
 
 ## 継続すべき点
 

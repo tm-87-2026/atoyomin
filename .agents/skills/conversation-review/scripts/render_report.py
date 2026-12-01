@@ -134,17 +134,37 @@ def validate_report(data: Any) -> dict[str, Any]:
         if not SAFE_ID.fullmatch(identifier) or identifier in metric_ids:
             raise ReportError(f"{field}.id must be unique and safe")
         metric_ids.add(identifier)
-        for name in ("sessions", "human_turns", "codex_turns", "rallies", "confirmation_adopted", "long_sessions", "longest_messages", "longest_characters", "correction_adopted", "repetition_adopted"):
+        for name in ("human_turns", "codex_turns", "rallies", "confirmation_adopted", "longest_messages", "longest_characters", "correction_adopted", "repetition_adopted"):
             _integer(metric.get(name), f"{field}.{name}")
-        if metric["confirmation_adopted"] > metric["codex_turns"] or metric["long_sessions"] > metric["sessions"]:
+        sessions = metric.get("sessions")
+        if not isinstance(sessions, list):
+            raise ReportError(f"{field}.sessions must be a list")
+        session_ids: set[str] = set()
+        for session_index, session in enumerate(sessions):
+            session_field = f"{field}.sessions[{session_index}]"
+            if not isinstance(session, dict) or set(session) != {"session_id", "rallies", "messages", "characters"}:
+                raise ReportError(f"{session_field} must contain session_id, rallies, messages, and characters")
+            session_id = _text(session["session_id"], f"{session_field}.session_id")
+            if session_id in session_ids:
+                raise ReportError(f"{field}.sessions session_id must be unique")
+            session_ids.add(session_id)
+            for name in ("rallies", "messages", "characters"):
+                _integer(session[name], f"{session_field}.{name}")
+        if sum(session["rallies"] for session in sessions) != metric["rallies"]:
+            raise ReportError(f"{field}.rallies must equal the sessions total")
+        maximum_messages = max((session["messages"] for session in sessions), default=0)
+        maximum_characters = max((session["characters"] for session in sessions), default=0)
+        if maximum_messages != metric["longest_messages"] or maximum_characters != metric["longest_characters"]:
+            raise ReportError(f"{field} longest values must equal the sessions maxima")
+        if metric["confirmation_adopted"] > metric["codex_turns"]:
             raise ReportError(f"{field} has a numerator larger than its denominator")
         if metric["correction_adopted"] > metric["human_turns"] or metric["repetition_adopted"] > metric["human_turns"]:
             raise ReportError(f"{field} has a human-turn numerator larger than its denominator")
         if metric["rallies"] > metric["human_turns"] or metric["rallies"] > metric["codex_turns"]:
             raise ReportError(f"{field}.rallies cannot exceed either turn count")
-        if metric["sessions"] == 0 and (metric["longest_messages"] != 0 or metric["longest_characters"] != 0):
+        if not sessions and (metric["longest_messages"] != 0 or metric["longest_characters"] != 0):
             raise ReportError(f"{field} cannot have a longest session when sessions is zero")
-        if metric["sessions"] > 0 and metric["longest_messages"] == 0:
+        if sessions and metric["longest_messages"] == 0:
             raise ReportError(f"{field}.longest_messages must be positive when sessions exist")
     if not isinstance(data["evidence"], list):
         raise ReportError("evidence must be a list")
@@ -286,13 +306,46 @@ def _rates(metrics: list[dict[str, Any]]) -> str:
     return f'''<figure>{_chart_heading("確認質問の採用率", description, "confirmation")}<svg viewBox="0 0 560 {height}" role="img" aria-labelledby="confirmation-title confirmation-desc"><desc id="confirmation-desc">{_e(description)}</desc><g class="grid">{ticks}<line class="axis" x1="{axis_start}" y1="46" x2="{axis_start}" y2="{height - 18}"/><line class="axis" x1="{axis_start}" y1="{height - 18}" x2="{axis_end}" y2="{height - 18}"/></g><g class="legend" aria-label="凡例"><rect x="{axis_start}" y="2" width="14" height="14"/><text x="{axis_start + 20}" y="14">確認質問の採用率</text></g><g class="bars">{''.join(rows)}</g><text x="{axis_end}" y="14" text-anchor="end">単位: %</text></svg><figcaption class="sr-only">{_e(description)}</figcaption><ul class="sr-only">{exact}</ul><table class="sr-only"><caption>確認質問の採用率の正確値</caption><thead><tr><th>対象</th><th>採用数</th><th>Codexターン</th><th>採用率</th></tr></thead><tbody>{table_rows}</tbody></table></figure>'''
 
 
+def _session_composition(metrics: list[dict[str, Any]]) -> str:
+    """ログごとの帯をラリー数に比例するセッション区画へ分割する。"""
+
+    axis_start = 150
+    band_width = 740
+    rows: list[str] = []
+    table_rows: list[str] = []
+    for metric_index, metric in enumerate(metrics):
+        y = 32 + metric_index * 56
+        sessions = metric["sessions"]
+        total_rallies = metric["rallies"]
+        cursor = float(axis_start)
+        parts = [f'<text x="0" y="{y + 17}">{_e(metric["label"])}（{len(sessions)}セッション）</text>', f'<rect class="composition-band" x="{axis_start}" y="{y}" width="{band_width}" height="24" rx="3"/>']
+        zero_index = 0
+        for session_index, session in enumerate(sessions):
+            tooltip = f'session_id: {session["session_id"]} / ラリー数: {session["rallies"]} / 発言数: {session["messages"]} / 文字数: {session["characters"]}'
+            width = session["rallies"] / total_rallies * band_width if total_rallies else 0
+            if session["rallies"] == 0:
+                marker_x = min(cursor + zero_index * 4, axis_start + band_width)
+                parts.append(f'<g><title>{_e(tooltip)}</title><line class="zero-session" x1="{marker_x:.2f}" y1="{y - 4}" x2="{marker_x:.2f}" y2="{y + 28}"/></g>')
+                zero_index += 1
+            else:
+                label = str(session["rallies"]) if width >= 28 else ""
+                parts.append(f'<g class="session-segment session-{session_index % 6}"><title>{_e(tooltip)}</title><rect x="{cursor:.2f}" y="{y}" width="{width:.2f}" height="24"/><text x="{cursor + width / 2:.2f}" y="{y + 17}" text-anchor="middle">{label}</text></g>')
+                cursor += width
+            table_rows.append(f'<tr><th scope="row">{_e(metric["label"])}</th><td>{_e(session["session_id"])}</td><td>{session["rallies"]}</td><td>{session["messages"]}</td><td>{session["characters"]}</td></tr>')
+        parts.append(f'<text x="910" y="{y + 17}">{total_rallies}回</text>')
+        rows.append("".join(parts))
+    height = 52 + len(metrics) * 56
+    description = "ログごとの帯をセッションに分け、区画幅をラリー数に比例させています。区画に触れるとセッションID、ラリー数、発言数、文字数を確認できます。0ラリーは帯上の縦線で示します。"
+    return f'''<figure class="session-composition">{_chart_heading("セッション構成", description, "composition")}<svg viewBox="0 0 960 {height}" role="img" aria-labelledby="composition-title composition-desc"><desc id="composition-desc">{_e(description)}</desc><g class="composition">{''.join(rows)}</g></svg><figcaption class="sr-only">{_e(description)}</figcaption><table class="sr-only"><caption>セッション構成の正確値</caption><thead><tr><th>対象</th><th>session_id</th><th>ラリー数</th><th>発言数</th><th>文字数</th></tr></thead><tbody>{''.join(table_rows)}</tbody></table></figure>'''
+
+
 def render_report(data: dict[str, Any]) -> str:
     data = validate_report(data)
     metrics = data["metrics"]
     targets_json = json.dumps(data["targets"], ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     cards = (
         ("対象", len(metrics), "ログ"),
-        ("セッション", sum(m["sessions"] for m in metrics), "件"),
+        ("セッション", sum(len(m["sessions"]) for m in metrics), "件"),
         ("ラリー", sum(m["rallies"] for m in metrics), "回"),
         ("確定所見", len(data["findings"]), "件"),
     )
@@ -315,18 +368,18 @@ def render_report(data: dict[str, Any]) -> str:
         return f'<section><h2>{title}</h2>{content}</section>'
     action_labels = {"instruction": "指示", "prior_judgment": "事前判断", "intervention": "逸脱時介入", "habit": "継続習慣"}
     actions = "".join(f'<li><strong>{action_labels[a["kind"]]}</strong>: {_e(a["text"])} <a href="#{_e(a["finding_id"])}">{_e(a["finding_id"])}</a></li>' for a in data["actions"]) or '<li>確定所見に基づく次回行動はありません。</li>'
-    detail_rows = "".join(f'<tr><th scope="row">{_e(m["label"])}</th><td>{m["sessions"]}</td><td>{m["human_turns"]}</td><td>{m["codex_turns"]}</td><td>{m["rallies"]} / {m["sessions"]} = {m["rallies"] / m["sessions"] if m["sessions"] else 0:.2f}</td><td>{m["confirmation_adopted"]}/{m["codex_turns"]} ({_ratio(m["confirmation_adopted"], m["codex_turns"])})</td><td>{m["long_sessions"]}/{m["sessions"]}</td><td>{m["longest_messages"]}発言・{m["longest_characters"]}文字</td></tr>' for m in metrics)
+    detail_rows = "".join(f'<tr><th scope="row">{_e(m["label"])}</th><td>{len(m["sessions"])}</td><td>{m["human_turns"]}</td><td>{m["codex_turns"]}</td><td>{m["rallies"]} / {len(m["sessions"])} = {m["rallies"] / len(m["sessions"]) if m["sessions"] else 0:.2f}</td><td>{m["confirmation_adopted"]}/{m["codex_turns"]} ({_ratio(m["confirmation_adopted"], m["codex_turns"])})</td><td>{m["longest_messages"]}発言・{m["longest_characters"]}文字</td></tr>' for m in metrics)
     limitations = "".join(f'<li>{_e(item)}</li>' for item in data["limitations"]) or "<li>なし</li>"
-    css = """*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#172033;font-family:system-ui,sans-serif;line-height:1.65}main{max-width:1120px;margin:auto;padding:1.5rem}header{background:#172554;color:white;padding:1.5rem;border-radius:1rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin:1rem 0}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.75rem 0}.metric,.finding,figure,.zero,details{background:white;border:1px solid #dbe3ef;border-radius:.75rem;padding:.75rem}.metric strong{font-size:2rem;margin:.2rem}.metric span,.metric small{display:block;color:#526079}figure{margin:0}.chart-title{display:flex;align-items:center;gap:.45rem;position:relative}.chart-title h3{margin:.25rem 0}.info{display:inline-grid;place-items:center;width:1.15rem;height:1.15rem;border:1px solid #64748b;border-radius:50%;color:#475569;font-size:.75rem;font-weight:700;cursor:help}.info:focus{outline:2px solid #2563eb;outline-offset:2px}.tooltip{position:absolute;z-index:2;left:0;top:calc(100% + .35rem);max-width:28rem;padding:.55rem .7rem;border-radius:.5rem;background:#172033;color:white;font-size:.85rem;line-height:1.45;box-shadow:0 6px 18px #0f172a33;opacity:0;visibility:hidden;transform:translateY(-.2rem);transition:opacity .12s,transform .12s}.info:hover+.tooltip,.info:focus+.tooltip{opacity:1;visibility:visible;transform:translateY(0)}.finding{margin:1rem 0}.finding h4{margin-bottom:.2rem}svg{display:block;width:100%;min-height:0}.bars rect,.legend rect{fill:#2563eb}.bars text,.grid text,.legend text{fill:#172033;font-size:12px}.grid line{stroke:#dbe3ef}.grid .axis{stroke:#526079;stroke-width:1.5}details{margin-top:1rem}summary{cursor:pointer;font-weight:700}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:.5rem;text-align:left}.table-wrap{overflow:auto}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.zero{border-left:5px solid #16a34a}a{color:#1d4ed8}@media(max-width:760px){main{padding:.75rem}header{padding:1.25rem}.charts{grid-template-columns:1fr}svg{min-width:520px}.charts figure{overflow:auto}}@media print{body{background:white}main{max-width:none;padding:0}header{color:#000;background:white;border:1px solid #999}.tooltip{display:none}details{break-inside:avoid}details:not([open])>*:not(summary){display:block}.cards,.charts{display:block}.metric,figure,.finding{break-inside:avoid;margin:.5rem 0}a{color:#000;text-decoration:none}}"""
+    css = """*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#172033;font-family:system-ui,sans-serif;line-height:1.65}main{max-width:1120px;margin:auto;padding:1.5rem}header{background:#172554;color:white;padding:1.5rem;border-radius:1rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin:1rem 0}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.75rem 0}.session-composition{grid-column:1/-1}.metric,.finding,figure,.zero,details{background:white;border:1px solid #dbe3ef;border-radius:.75rem;padding:.75rem}.metric strong{font-size:2rem;margin:.2rem}.metric span,.metric small{display:block;color:#526079}figure{margin:0}.chart-title{display:flex;align-items:center;gap:.45rem;position:relative}.chart-title h3{margin:.25rem 0}.info{display:inline-grid;place-items:center;width:1.15rem;height:1.15rem;border:1px solid #64748b;border-radius:50%;color:#475569;font-size:.75rem;font-weight:700;cursor:help}.info:focus{outline:2px solid #2563eb;outline-offset:2px}.tooltip{position:absolute;z-index:2;left:0;top:calc(100% + .35rem);max-width:28rem;padding:.55rem .7rem;border-radius:.5rem;background:#172033;color:white;font-size:.85rem;line-height:1.45;box-shadow:0 6px 18px #0f172a33;opacity:0;visibility:hidden;transform:translateY(-.2rem);transition:opacity .12s,transform .12s}.info:hover+.tooltip,.info:focus+.tooltip{opacity:1;visibility:visible;transform:translateY(0)}.finding{margin:1rem 0}.finding h4{margin-bottom:.2rem}svg{display:block;width:100%;min-height:0}.bars rect,.legend rect{fill:#2563eb}.bars text,.grid text,.legend text,.composition text{fill:#172033;font-size:12px}.grid line{stroke:#dbe3ef}.grid .axis{stroke:#526079;stroke-width:1.5}.composition-band{fill:#eef2f7;stroke:#94a3b8}.session-segment rect{stroke:white}.session-segment text{fill:white;font-weight:700;pointer-events:none}.session-0 rect{fill:#1d4ed8}.session-1 rect{fill:#0f766e}.session-2 rect{fill:#7c3aed}.session-3 rect{fill:#b45309}.session-4 rect{fill:#be123c}.session-5 rect{fill:#475569}.zero-session{stroke:#111827;stroke-width:3}details{margin-top:1rem}summary{cursor:pointer;font-weight:700}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:.5rem;text-align:left}.table-wrap{overflow:auto}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.zero{border-left:5px solid #16a34a}a{color:#1d4ed8}@media(max-width:760px){main{padding:.75rem}header{padding:1.25rem}.charts{grid-template-columns:1fr}svg{min-width:520px}.charts figure{overflow:auto}}@media print{body{background:white}main{max-width:none;padding:0}header{color:#000;background:white;border:1px solid #999}.tooltip{display:none}details{break-inside:avoid}details:not([open])>*:not(summary){display:block}.cards,.charts{display:block}.metric,figure,.finding{break-inside:avoid;margin:.5rem 0}a{color:#000;text-decoration:none}}"""
     return f'''<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(data['title'])}</title><style>{css}</style></head><body>
 <!-- conversation-review-targets {targets_json} -->
 <main><header><h1>{_e(data['title'])}</h1><p>{_e(data['summary'])}</p><p>実行日時: <time>{_e(data['generated_at'])}</time> / 対象期間: {_e(data['period'])}</p></header>
 <section aria-labelledby="overview"><h2 id="overview">概要</h2><div class="cards">{card_html}</div></section>
-<section aria-labelledby="visualizations"><h2 id="visualizations">利用傾向の可視化</h2><div class="charts">{_bars('規模（セッション）','対象ごとのセッション数です。',metrics,'sessions','セッション','scale')}{_bars('ラリー','対象ごとの完了した往復数です。',metrics,'rallies','回','rallies')}{_rates(metrics)}{_bars('長大化（該当セッション）','全セッションのうち長大化に該当した件数です。',metrics,'long_sessions','セッション','long')}</div>{zero_html}</section>
+<section aria-labelledby="visualizations"><h2 id="visualizations">利用傾向の可視化</h2><div class="charts">{_session_composition(metrics)}{_bars('ラリー','対象ごとの完了した往復数です。',metrics,'rallies','回','rallies')}{_rates(metrics)}</div>{zero_html}</section>
 {findings_section('continue','継続すべき点')}{findings_section('improve','改善すべき点')}
 <section><h2>次回に試す行動</h2><ul>{actions}</ul></section>
-<details><summary>対象別の詳細値</summary><div class="table-wrap"><table><caption>グラフと同じ入力から生成した正確値</caption><thead><tr><th>対象</th><th>セッション</th><th>人間ターン</th><th>Codexターン</th><th>ラリー/セッション</th><th>確認質問採用率</th><th>長大化</th><th>最長</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details>
+<details><summary>対象別の詳細値</summary><div class="table-wrap"><table><caption>グラフと同じ入力から生成した正確値</caption><thead><tr><th>対象</th><th>セッション</th><th>人間ターン</th><th>Codexターン</th><th>ラリー/セッション</th><th>確認質問採用率</th><th>最長</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details>
 <details><summary>不明・未分析・失敗・限界</summary><ul>{limitations}</ul></details>
 </main></body></html>'''
 

@@ -19,8 +19,6 @@ from pathlib import Path
 from typing import Sequence
 
 
-MESSAGE_LIMIT = 100
-CHARACTER_LIMIT = 40_000
 CORRECTION_TERMS = (
     "no,",
     "no ",
@@ -352,10 +350,6 @@ def analyze_session(log_path: str, session_id: str, messages: list[Message]) -> 
             "groups": repeated,
             "llm_classification": classification_placeholder(),
         },
-        "long_session_threshold_match": {
-            "message_count": len(messages) >= MESSAGE_LIMIT,
-            "character_count": character_count >= CHARACTER_LIMIT,
-        },
     }
 
 
@@ -400,12 +394,6 @@ def build_output(paths: Sequence[Path]) -> dict[str, object]:
         for key in result["session_keys"]
     }
     top_keys = [session["session_key"] for session in sessions if session["session_key"] in top_key_set]
-    threshold_keys = [
-        session["session_key"]
-        for session in sessions
-        if session["long_session_threshold_match"]["message_count"]
-        or session["long_session_threshold_match"]["character_count"]
-    ]
     return {
         "version": 1,
         "input_logs": display_paths,
@@ -439,12 +427,7 @@ def build_output(paths: Sequence[Path]) -> dict[str, object]:
                 for session in sessions
             ),
         },
-        "long_session_candidates": {
-            "thresholds": {
-                "message_count": MESSAGE_LIMIT,
-                "character_count": CHARACTER_LIMIT,
-            },
-            "threshold_session_keys": threshold_keys,
+        "session_composition": {
             "top_by_metric": top_by_metric,
             "top_session_keys": top_keys,
         },

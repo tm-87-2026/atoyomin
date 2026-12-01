@@ -30,9 +30,12 @@ def report() -> dict:
             "sha256": "a" * 64, "method": "matched", "pr": 12, "branch": "feat/example",
         }]},
         "metrics": [{
-            "id": "one", "label": "ログ <A>", "sessions": 2, "human_turns": 10,
+            "id": "one", "label": "ログ <A>", "sessions": [
+                {"session_id": "s<1>", "rallies": 7, "messages": 18, "characters": 41000},
+                {"session_id": "zero", "rallies": 0, "messages": 2, "characters": 120},
+            ], "human_turns": 10,
             "codex_turns": 8, "rallies": 7, "confirmation_adopted": 2,
-            "long_sessions": 1, "longest_messages": 120, "longest_characters": 41000,
+            "longest_messages": 18, "longest_characters": 41000,
             "correction_adopted": 0, "repetition_adopted": 0,
         }],
         "evidence": [{
@@ -62,33 +65,35 @@ class HtmlReportTest(unittest.TestCase):
         self.assertIn("@media(max-width:760px)", document)
         self.assertIn(".charts{grid-template-columns:1fr}", document)
 
-    def test_chart_header_rows_do_not_share_the_tick_label_band(self) -> None:
+    def test_session_composition_spans_two_columns_and_keeps_zero_rally_sessions(self) -> None:
         document = MODULE.render_report(report())
-        sessions = document.split('<h3 id="scale-title">', 1)[1].split("</figure>", 1)[0]
+        composition = document.split('<h3 id="composition-title">', 1)[1].split("</figure>", 1)[0]
 
-        self.assertIn('<rect x="80" y="2" width="14" height="14"/>', document)
-        self.assertIn('<text x="480" y="14" text-anchor="end">単位: セッション</text>', document)
-        self.assertIn('<text x="80.0" y="38">0</text>', sessions)
-        self.assertNotIn('<text x="80.0" y="38">0.0</text>', sessions)
-        self.assertNotIn('<rect x="300" y="2" width="14" height="14"/>', document)
+        self.assertIn('<figure class="session-composition">', document)
+        self.assertIn('<div class="chart-title"><h3 id="composition-title">セッション構成</h3>', document)
+        self.assertIn('aria-describedby="composition-help"', document)
+        self.assertIn('<figcaption class="sr-only">', composition)
+        self.assertNotIn('<figcaption>ログごとの帯をセッションに分け', composition)
+        self.assertIn('.session-composition{grid-column:1/-1}', document)
+        self.assertIn('ログ &lt;A&gt;（2セッション）', composition)
+        self.assertIn('<title>session_id: s&lt;1&gt; / ラリー数: 7 / 発言数: 18 / 文字数: 41000</title>', composition)
+        self.assertIn('class="zero-session"', composition)
+        self.assertIn('session_id: zero / ラリー数: 0 / 発言数: 2 / 文字数: 120', composition)
+        self.assertIn('>7<', composition)
 
-    def test_integer_charts_use_integer_125_series_ticks(self) -> None:
+    def test_rally_chart_uses_integer_125_series_ticks(self) -> None:
         value = report()
         value["metrics"] = [
-            {**value["metrics"][0], "id": "one", "label": "A", "sessions": 1, "human_turns": 200, "codex_turns": 200, "rallies": 5},
-            {**value["metrics"][0], "id": "two", "label": "B", "sessions": 4, "human_turns": 200, "codex_turns": 200, "rallies": 53},
-            {**value["metrics"][0], "id": "three", "label": "C", "sessions": 7, "human_turns": 200, "codex_turns": 200, "rallies": 153},
+            {**value["metrics"][0], "id": "one", "label": "A", "sessions": [{"session_id": "a", "rallies": 5, "messages": 18, "characters": 41000}], "human_turns": 200, "codex_turns": 200, "rallies": 5},
+            {**value["metrics"][0], "id": "two", "label": "B", "sessions": [{"session_id": "b", "rallies": 53, "messages": 18, "characters": 41000}], "human_turns": 200, "codex_turns": 200, "rallies": 53},
+            {**value["metrics"][0], "id": "three", "label": "C", "sessions": [{"session_id": "c", "rallies": 153, "messages": 18, "characters": 41000}], "human_turns": 200, "codex_turns": 200, "rallies": 153},
         ]
 
         document = MODULE.render_report(value)
-        sessions = document.split('<h3 id="scale-title">', 1)[1].split("</figure>", 1)[0]
         rallies = document.split('<h3 id="rallies-title">', 1)[1].split("</figure>", 1)[0]
 
-        for tick in ("0", "2", "4", "6", "8"):
-            self.assertIn(f'y="38">{tick}</text>', sessions)
         for tick in ("0", "50", "100", "150", "200"):
             self.assertIn(f'y="38">{tick}</text>', rallies)
-        self.assertNotRegex(sessions, r'y="38">\d+\.\d+</text>')
         self.assertNotRegex(rallies, r'y="38">\d+\.\d+</text>')
 
     def test_chart_axis_starts_close_to_category_labels(self) -> None:
@@ -102,8 +107,8 @@ class HtmlReportTest(unittest.TestCase):
     def test_chart_notes_use_hover_and_focus_tooltips(self) -> None:
         document = MODULE.render_report(report())
 
-        self.assertEqual(document.count('class="info" tabindex="0"'), 4)
-        self.assertEqual(document.count('role="tooltip"'), 4)
+        self.assertEqual(document.count('class="info" tabindex="0"'), 3)
+        self.assertEqual(document.count('role="tooltip"'), 3)
         self.assertIn(".info:hover+.tooltip,.info:focus+.tooltip", document)
         self.assertIn('<figcaption class="sr-only">', document)
         self.assertNotIn('<ul class="exact">', document)
@@ -131,7 +136,7 @@ class HtmlReportTest(unittest.TestCase):
         self.assertIn("aria-labelledby=", document)
         self.assertIn("<figure>", document)
         self.assertIn('<figcaption class="sr-only">', document)
-        self.assertIn("単位: セッション", document)
+        self.assertIn("2セッション", document)
         self.assertIn(">2/8 (25.0%)<", document)
         self.assertIn("訂正・介入と反復は、全対象で0件", document)
         self.assertIn("<details><summary>根拠と監査情報</summary>", document)
@@ -150,6 +155,7 @@ class HtmlReportTest(unittest.TestCase):
         value = report()
         metric = value["metrics"][0]
         metric.update({"codex_turns": 0, "rallies": 0, "confirmation_adopted": 0})
+        metric["sessions"][0]["rallies"] = 0
         document = MODULE.render_report(value)
         chart = document.split('<h3 id="confirmation-title">', 1)[1].split("</figure>", 1)[0]
         self.assertIn("取得不能（Codexターン 0）", chart)
@@ -193,13 +199,28 @@ class HtmlReportTest(unittest.TestCase):
             "repetition_over_human": lambda value: value["metrics"][0].update(repetition_adopted=11),
             "rallies_over_human": lambda value: value["metrics"][0].update(rallies=11),
             "rallies_over_codex": lambda value: value["metrics"][0].update(rallies=9),
-            "longest_without_session": lambda value: value["metrics"][0].update(sessions=0, long_sessions=0),
+            "longest_without_session": lambda value: value["metrics"][0].update(sessions=[]),
             "zero_longest_messages": lambda value: value["metrics"][0].update(longest_messages=0),
             "zero_evidence_line": lambda value: value["evidence"][0].update(line=0),
         }
         for name, mutate in mutations.items():
             value = report()
             mutate(value)
+            with self.subTest(name=name), self.assertRaises(MODULE.ReportError):
+                MODULE.render_report(value)
+
+    def test_rejects_invalid_session_composition(self) -> None:
+        mutations = {
+            "not_list": lambda metric: metric.update(sessions=2),
+            "duplicate_id": lambda metric: metric["sessions"].append(dict(metric["sessions"][0])),
+            "negative": lambda metric: metric["sessions"][0].update(rallies=-1),
+            "rally_mismatch": lambda metric: metric["sessions"][0].update(rallies=6),
+            "message_mismatch": lambda metric: metric["sessions"][0].update(messages=17),
+            "longest_character_mismatch": lambda metric: metric.update(longest_characters=40999),
+        }
+        for name, mutate in mutations.items():
+            value = report()
+            mutate(value["metrics"][0])
             with self.subTest(name=name), self.assertRaises(MODULE.ReportError):
                 MODULE.render_report(value)
     def test_reads_html_and_legacy_markdown_targets_and_validates_them(self) -> None:

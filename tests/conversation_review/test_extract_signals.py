@@ -99,9 +99,13 @@ class ExtractSignalsTest(unittest.TestCase):
             sessions["s2"]["confirmation_question_candidates"]["candidate_count"], 1
         )
         self.assertEqual(output["totals"]["rally_count"], 3)
-        self.assertEqual(output["long_session_candidates"]["thresholds"]["message_count"], 100)
-        self.assertEqual(output["long_session_candidates"]["thresholds"]["character_count"], 40000)
-        self.assertEqual(output["long_session_candidates"]["top_session_keys"], [first["session_key"]])
+        self.assertNotIn("long_session_threshold_match", first)
+        self.assertNotIn("long_session_candidates", output)
+        self.assertEqual(output["session_composition"]["top_session_keys"], [first["session_key"]])
+        self.assertEqual(
+            output["session_composition"]["top_by_metric"]["message_count"]["maximum"],
+            7,
+        )
 
     def test_keeps_same_session_in_different_logs_separate(self) -> None:
         """同じsession_idでもログパスが異なれば別の分析単位にする。"""

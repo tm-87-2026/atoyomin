@@ -75,8 +75,9 @@ class SyntheticReviewTest(unittest.TestCase):
             [item["location"]["line_start"] for item in repetitions["groups"][0]["occurrences"]],
             [9, 11],
         )
-        self.assertEqual(self.signals["long_session_candidates"]["threshold_session_keys"], [])
-        self.assertIn(planning["session_key"], self.signals["long_session_candidates"]["top_session_keys"])
+        self.assertNotIn("long_session_candidates", self.signals)
+        self.assertNotIn("long_session_threshold_match", planning)
+        self.assertIn(planning["session_key"], self.signals["session_composition"]["top_session_keys"])
 
     def test_semantic_decisions_are_separate_from_intentional_false_positives(self) -> None:
         """表層語、疑問符、完全一致の偽陽性を機械候補から除外できる。"""

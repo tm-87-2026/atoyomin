@@ -72,7 +72,7 @@ class ReportContractTest(unittest.TestCase):
             "訂正・介入",
             "確認質問",
             "人間の指示の反復",
-            "セッションの長大化",
+            "セッション構成",
         ):
             with self.subTest(signal=signal):
                 self.assertIn(f"| {signal} |", self.template)
@@ -92,12 +92,12 @@ class ReportContractTest(unittest.TestCase):
     def test_template_explains_signals_and_uses_log_dashboard(self) -> None:
         """初見向け説明とログ別の比較表を機械データの主表示にする。"""
 
-        for signal in ("ラリー", "訂正・介入", "確認質問", "人間の指示の反復", "セッションの長大化"):
+        for signal in ("ラリー", "訂正・介入", "確認質問", "人間の指示の反復", "セッション構成"):
             with self.subTest(signal=signal):
                 self.assertIn(f"| {signal} |", self.template)
         for phrase in (
             "| シグナル | 何を数えるか | 値から何を探せるか |",
-            "| ブランチ・ログ | 規模（セッション／人間ターン／Codexターン） |",
+            "| ブランチ・ログ | セッション構成（総数、セッション別ラリー・発言・文字数） |",
             "機械候補／文脈上の採用／採用率（採用÷人間ターン）",
             "機械候補／文脈上の採用／採用率（採用÷Codexターン）",
             "読む入口・探せること",
@@ -119,6 +119,21 @@ class ReportContractTest(unittest.TestCase):
         self.assertIn("```text", chart)
         self.assertIn("[棒。末尾に表と同じ正確なラリー数]", chart)
         self.assertNotIn("```mermaid", chart)
+
+    def test_html_input_documents_session_composition_contract(self) -> None:
+        """HTML入力がセッション構成の集計・0ラリー表示を定める。"""
+
+        introduction = self.template.split("## 既存Markdownの互換資料", 1)[0]
+        for phrase in (
+            "セッション配列の`sessions`",
+            "一意なsession_id",
+            "非負整数",
+            "区画幅をラリー数に比例",
+            "0ラリーのセッションは専用マーカー",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, introduction)
+        self.assertNotIn("long_sessions", introduction)
 
     def test_findings_and_next_actions_keep_human_behavior_as_subject(self) -> None:
         """所見を再利用可能な人間の行動にし、次回行動の主体を限定する。"""
