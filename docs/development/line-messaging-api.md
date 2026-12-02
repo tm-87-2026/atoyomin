@@ -119,7 +119,13 @@ bash tools/line/check-webhook.sh https://<project-ref>.supabase.co/functions/v1/
 
 ## 個人用Supabaseから組織側へ切り替えるとき
 
-2026-11-18時点のLINE接続先は、個人開発用の非本番Supabase `fbfmgiebxezryudfxnva`です。組織側への切替は未実施で、対象プロジェクトと切替方式も未決です。以下は将来の作業手順であり、移行済みの記録ではありません。
+2026-12-02に、ユーザー本人がLINE Webhookの接続先をチーム管理の組織にある開発用プロジェクト `xdtnuexahknmonzdmcub` へ切り替えました。本人は控えた切替前URLが個人開発用の非本番Supabase `fbfmgiebxezryudfxnva` を指すことを確認しました。別プロジェクトへの関数再配置を採用し、プロジェクト全体は移管していません。方式と条件は[ADR 0016](../adr/0016-relocate-line-webhook-to-organization-project.md)と[Issue #66の設計](../env-66/design.md)を参照してください。
+
+本人は指定先への2種類のSecrets登録、LINE側URLの切替、Verify成功、Use webhookオン、再配信オフ、実LINEでの返信到達を報告しました。指定先の関数一覧では `line-webhook` がACTIVE・version 1であり、公開URLへの署名なし・不正署名のPOSTはいずれも401でした。正常署名の公開受信はLINE Verify成功を根拠とします。本人は実返信が「記事は保存していません」を含む接続確認の文面で、他の自動応答が混在していないことも確認しました。詳細と他の未確認事項は[TODO](../env-66/todo.md)を参照してください。
+
+旧環境は本人がそのまま管理し、不要になった時点で見直す方針です。本人は従前のWebhook URLを手元に控え、切替前に旧接続で返信が届くことを確認しました。異常時は必要に応じ通知を止め、保持した従前URLとUse webhook・応答・あいさつ・再配信設定を戻し、旧接続の署名と実返信を確認します。本人はLINE URLと必要な応答設定を戻せ、切替後の他の既存連携に影響・競合はないと回答しました。本人は切替前の応答・あいさつ・再配信等の設定も控え、Secrets登録直前に対象関数と2種類のSecretsの不在を再確認したと回答しました。復旧操作自体は未実施です。
+
+以下は再配置または移管を検討する場合の手順です。
 
 ### 別の組織プロジェクトへ関数を配置する場合
 
@@ -140,7 +146,7 @@ bash tools/line/check-webhook.sh https://<project-ref>.supabase.co/functions/v1/
 
 ### 現在のプロジェクト自体を組織へ移管する場合
 
-別プロジェクトへの再配置とは別に、Supabaseにはプロジェクト自体を別の組織へ移す機能があります。General settingsから開始しますが、移管元・移管先の権限、既存連携、プランと課金への影響などを[公式のProject Transfers](https://supabase.com/docs/guides/platform/project-transfer)で確認し、方式を決めてから実施します。今回はこの方法も未選定・未実施であり、移管条件や費用を確定していません。
+別プロジェクトへの再配置とは別に、Supabaseにはプロジェクト自体を別の組織へ移す機能があります。General settingsから開始しますが、移管元・移管先の権限、既存連携、プランと課金への影響などを[公式のProject Transfers](https://supabase.com/docs/guides/platform/project-transfer)で確認し、方式を決めてから実施します。今回この方法は採用・実施しておらず、移管条件や費用は確定していません。
 
 ## 後続へ引き継ぐ範囲
 
