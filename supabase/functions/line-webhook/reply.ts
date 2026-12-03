@@ -1,8 +1,11 @@
+export type ReplyResult = 'sent' | 'permanent_failure' | 'temporary_failure'
+
 export async function replyToMessage(
   replyToken: string,
   accessToken: string,
   fetcher: typeof fetch,
-): Promise<boolean> {
+  text: string,
+): Promise<ReplyResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 5000)
   try {
@@ -17,17 +20,20 @@ export async function replyToMessage(
         replyToken,
         messages: [{
           type: 'text',
-          text:
-            'メッセージを受信しました。接続確認用の返信です。記事は保存していません。',
+          text,
         }],
       }),
     })
     await response.body?.cancel()
-    if (!response.ok) console.error('reply_failed', response.status)
-    return response.ok
+    if (response.ok) return 'sent'
+    console.error('reply_failed', response.status)
+    return response.status === 408 || response.status === 425 ||
+        response.status === 429 || response.status >= 500
+      ? 'temporary_failure'
+      : 'permanent_failure'
   } catch {
     console.error('reply_failed')
-    return false
+    return 'temporary_failure'
   } finally {
     clearTimeout(timer)
   }

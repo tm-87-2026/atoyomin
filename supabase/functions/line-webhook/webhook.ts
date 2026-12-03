@@ -1,11 +1,23 @@
 import { replyToMessage } from './reply.ts'
+import type { ReplyResult } from './reply.ts'
+import { extractArticleUrls, fetchTitle } from './article.ts'
+import type { ArticleStore } from './article_store.ts'
 
 export interface WebhookConfig {
   channelSecret?: string
   channelAccessToken?: string
 }
+
+export interface WebhookDependencies {
+  articleStore?: ArticleStore | null
+  getTitle?: (url: string) => Promise<string | null>
+}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function replySucceeded(result: ReplyResult) {
+  return result === 'sent'
 }
 
 async function validSignature(
@@ -32,6 +44,7 @@ async function validSignature(
 export function createWebhook(
   config: WebhookConfig,
   fetcher: typeof fetch = fetch,
+  dependencies: WebhookDependencies = {},
 ) {
   return async (request: Request): Promise<Response> => {
     if (request.method !== 'POST') {
@@ -41,6 +54,9 @@ export function createWebhook(
       })
     }
     if (!config.channelSecret || !config.channelAccessToken) {
+      return new Response('configuration_error', { status: 500 })
+    }
+    if ('articleStore' in dependencies && !dependencies.articleStore) {
       return new Response('configuration_error', { status: 500 })
     }
     const accessToken = config.channelAccessToken
@@ -61,18 +77,139 @@ export function createWebhook(
     if (!isRecord(payload) || !Array.isArray(payload.events)) {
       return new Response('invalid_payload', { status: 400 })
     }
-    const results = await Promise.all(
-      payload.events.map((event: unknown) => {
-        if (
-          !isRecord(event) || event.type !== 'message' ||
-          !isRecord(event.source) || event.source.type !== 'user' ||
-          !isRecord(event.message) || event.message.type !== 'text' ||
-          typeof event.message.text !== 'string' ||
-          typeof event.replyToken !== 'string' || event.replyToken.length === 0
-        ) return true
-        return replyToMessage(event.replyToken, accessToken, fetcher)
-      }),
-    )
+    const results: boolean[] = []
+    const seenEventIds = new Set<string>()
+    for (const event of payload.events) {
+      if (
+        !isRecord(event) || event.type !== 'message' ||
+        !isRecord(event.source) || event.source.type !== 'user' ||
+        typeof event.source.userId !== 'string' ||
+        event.source.userId.length === 0 ||
+        !isRecord(event.message) || event.message.type !== 'text' ||
+        typeof event.message.text !== 'string' ||
+        typeof event.replyToken !== 'string' || event.replyToken.length === 0
+      ) {
+        results.push(true)
+        continue
+      }
+
+      if (typeof event.webhookEventId === 'string') {
+        if (seenEventIds.has(event.webhookEventId)) {
+          results.push(true)
+          continue
+        }
+        seenEventIds.add(event.webhookEventId)
+      }
+
+      const urls = extractArticleUrls(event.message.text)
+      if (urls.length === 0) {
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              '記事のURLを送ってください。',
+            ),
+          ),
+        )
+        continue
+      }
+      if (urls.length > 1) {
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              'URLは1件ずつ送ってください。',
+            ),
+          ),
+        )
+        continue
+      }
+      if (typeof event.webhookEventId !== 'string' || !event.webhookEventId) {
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              'メッセージを処理できませんでした。もう一度送信してください。',
+            ),
+          ),
+        )
+        continue
+      }
+      if (!dependencies.articleStore) {
+        console.error('article_store_unavailable')
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              '記事を保存できませんでした。時間をおいてもう一度送ってください。',
+            ),
+          ),
+        )
+        continue
+      }
+
+      let saved: 'saved' | 'duplicate'
+      try {
+        if (await dependencies.articleStore.hasEvent(event.webhookEventId)) {
+          const reply = await replyToMessage(
+            event.replyToken,
+            accessToken,
+            fetcher,
+            '記事は保存済みです。',
+          )
+          results.push(reply !== 'temporary_failure')
+          continue
+        }
+        const title = await (dependencies.getTitle ?? fetchTitle)(urls[0])
+        saved = await dependencies.articleStore.save({
+          url: urls[0],
+          title,
+          line_user_id: event.source.userId,
+          webhook_event_id: event.webhookEventId,
+        })
+      } catch {
+        console.error('article_save_failed')
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              '記事を保存できませんでした。時間をおいてもう一度送ってください。',
+            ),
+          ),
+        )
+        continue
+      }
+      if (saved === 'duplicate') {
+        const reply = await replyToMessage(
+          event.replyToken,
+          accessToken,
+          fetcher,
+          '記事は保存済みです。',
+        )
+        results.push(reply !== 'temporary_failure')
+      } else {
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              '記事を保存しました。',
+            ),
+          ),
+        )
+      }
+    }
     return results.every(Boolean)
       ? new Response('ok')
       : new Response('reply_failed', { status: 502 })
