@@ -53,7 +53,7 @@
 
 ## 関連資料
 
-[要求書](requirements.md)、[設計書](design.md)、[TODO](todo.md)、[ADR 0016案](../adr/0016-use-mantine-for-ui-foundation.md)、[開発ワークフロー](../development/development-workflow.md)
+[要求書](requirements.md)、[設計書](design.md)、[TODO](todo.md)、[ADR 0017案](../adr/0017-use-mantine-for-ui-foundation.md)、[開発ワークフロー](../development/development-workflow.md)
 
 ## 2026-12-03の独立再確認
 

@@ -15,7 +15,7 @@ Reactアプリの入口にMantineのスタイルとテーマを導入し、コ�
 
 ### 主要な設計判断と採用理由
 
-- REQ-001: 合意済みのMantineを採用する。既成コンポーネントを使える一方、依存関係とその更新が必要になる（[ADR案](../adr/0016-use-mantine-for-ui-foundation.md)）。
+- REQ-001: 合意済みのMantineを採用する。既成コンポーネントを使える一方、依存関係とその更新が必要になる（[ADR案](../adr/0017-use-mantine-for-ui-foundation.md)）。
 - REQ-002: 少数の緑系候補を同じ部品で比較し、選択された色を独自パレットで共通テーマに設定する。独自階調の保守が必要になる（[詳細](#構成と色の選択)）。
 - REQ-003: 既存のデザインシステムを利用方法の参照先とし、操作・状態・アクセシビリティの基準を維持する（[変更範囲](#成果物変更範囲)）。
 
@@ -46,7 +46,7 @@ Reactアプリの入口にMantineのスタイルとテーマを導入し、コ�
 - `package.json`、`pnpm-lock.yaml`、`src/main.tsx`、テーマ定義: 基盤とテーマを導入する。
 - `src/App.tsx`、`src/styles.css`: 確認後に必要な範囲で調整する。接続確認画面のMantineへの置き換えは任意とする。
 - `docs/design-system.md`、必要に応じてREADME: 実際のテーマ、導入・利用方法、既存画面と今後の指針の違いを記載し、古い色や共通UI未導入との記述を整合させる。操作・状態・アクセシビリティの基準は保持する。
-- [ADR案](../adr/0016-use-mantine-for-ui-foundation.md): 採用判断を記録する。
+- [ADR案](../adr/0017-use-mantine-for-ui-foundation.md): 採用判断を記録する。
 
 ### 検証方針
 
@@ -62,5 +62,5 @@ Reactアプリの入口にMantineのスタイルとテーマを導入し、コ�
 ## 関連資料・判断記録
 
 - [要求書](requirements.md)、[TODO](todo.md)、[デザインシステム](../design-system.md)
-- [ADR 0016案](../adr/0016-use-mantine-for-ui-foundation.md)
+- [ADR 0017案](../adr/0017-use-mantine-for-ui-foundation.md)
 - [Mantine公式: テーマと色](https://mantine.dev/theming/colors/)
