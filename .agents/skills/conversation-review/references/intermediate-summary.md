@@ -6,24 +6,25 @@
 
 1件のエピソードは、人間がCodexの成果へ指摘した時点から始める。その指摘を受けたCodexの対応と、対応に対する人間の反応を同じエピソードへ含める。承認、修正版を前提とした次工程への進行、作業中断、無関係な依頼への移行、反応なしのいずれかで終える。
 
-エピソードはJSON Linesで1行1件とし、次を保存する。
+エピソードはJSON Linesで1行1件とし、次のキーと入れ子構造をそのまま使う。別名や省略形を作らない。
 
-- `episode_id`: 実行内で一意なID。
-- `target_context`: タスクを知らない人が指摘を理解できる2〜4文。実現したいこと、採った手段、成果物の役割、指摘に関係する特徴を書く。
-- `feedback_rounds`: 人間の指摘、Codexの対応、人間の反応を順に持つ配列。
-- `source_turns`: ログパス、session_id、行番号。会話全文を複製しない。
+```json
+{"episode_id":"ep-0001","target_context":"タスクを知らない人が指摘を理解できる2〜4文。実現したいこと、採った手段、成果物の役割、指摘に関係する特徴を書く。","feedback_rounds":[{"human_feedback":{"summary":"指摘の要約","source_turn":{"path":"docs/audit/example.jsonl","session_id":"session-id","line":10}},"codex_action":{"type":"substance_changing_revision","summary":"指摘を受けた対応の要約","source_turn":{"path":"docs/audit/example.jsonl","session_id":"session-id","line":11}},"human_reaction":{"type":"explicit_approval","summary":"対応への反応の要約","source_turn":{"path":"docs/audit/example.jsonl","session_id":"session-id","line":12}}}],"source_turns":[{"path":"docs/audit/example.jsonl","session_id":"session-id","line_start":10,"line_end":12}]}
+```
+
+`source_turn` は単一発言を指し、`path`、`session_id`、正整数の `line` だけを持つ。複数のCodex発言が一つの対応を構成する場合も、対応を代表する最後の発言を `codex_action.source_turn` に置き、全範囲は `source_turns` に残す。会話全文や引用は複製しない。
 
 Codexの対応種別は `substance_preserving_revision`、`substance_changing_revision`、`explanation` のいずれかとする。人間の反応は `explicit_approval`、`accepted_and_continued`、`partial_approval`、`revision_requested`、`clarification_requested`、`indeterminate` のいずれかとする。
 
 ## 索引
 
-索引もJSON Linesで1行1件とし、詳細を複製せず次を保存する。
+索引もJSON Linesで1行1件とし、次の構造を使う。詳細を複製しない。
 
-- `episode_id`、ブランチ、ログパス、session_id。
-- `property`: [ADR 0017](../../../../docs/adr/0017-ground-conversation-review-properties-and-targets.md)で定めた問題の性質。複数指定は各分類を人間の指摘から独立して説明できる場合だけ許可する。
-- `target`: ADR 0017で定めた、指摘対象となった成果物または活動。
-- Codexの対応種別と人間の最終反応。
-- 中間サマリ内の `episode_id` への参照。
+```json
+{"episode_id":"ep-0001","branch":"example/1","path":"docs/audit/example.jsonl","session_id":"session-id","properties":["過剰生成・過剰設計"],"target":"作業計画・進行","codex_action_types":["substance_changing_revision"],"final_reaction":"explicit_approval","summary_ref":"episodes.jsonl#ep-0001"}
+```
+
+`properties` は[ADR 0017](../../../../docs/adr/0017-ground-conversation-review-properties-and-targets.md)で定めた問題の性質を配列で持つ。複数指定は各分類を人間の指摘から独立して説明できる場合だけ許可する。`target` はADR 0017で定めた、指摘対象となった成果物または活動とする。
 
 既知のpropertyへ一致しないが、人間の指摘後の修正と承認または継続を確認できるものは `team_emergent` とする。AI側の失敗と人間側の不足を区別できない場合は、推測でどちらかへ分類せず `indeterminate` とする。
 
