@@ -38,6 +38,8 @@ class AuditMessage:
     speaker: str
     message: str
     phase: str | None = None
+    model: str = "unknown"
+    reasoning_effort: str = "unknown"
 
 
 def safe_name(value: str) -> str:
@@ -73,6 +75,8 @@ def extract_messages(transcript: Path, session_id: str) -> Iterator[AuditMessage
 
     events = []
     responses = []
+    model = reasoning_effort = "unknown"
+    context_index = 0
     with transcript.open(encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             try:
@@ -87,6 +91,14 @@ def extract_messages(transcript: Path, session_id: str) -> Iterator[AuditMessage
                     if isinstance(origin, dict) and "subagent" in origin:
                         return
                 kind = event.get("type")
+                if kind == "turn_context":
+                    context_index += 1
+                    model = payload.get("model")
+                    reasoning_effort = payload.get("effort")
+                    model = model if isinstance(model, str) and model.strip() else "unknown"
+                    reasoning_effort = (reasoning_effort if isinstance(reasoning_effort, str)
+                                        and reasoning_effort.strip() else "unknown")
+                    continue
                 if kind == "event_msg" and payload.get("type") in SUPPORTED_EVENT_TYPES:
                     speaker = SUPPORTED_EVENT_TYPES[payload["type"]]
                     message = payload.get("message")
@@ -126,19 +138,31 @@ def extract_messages(transcript: Path, session_id: str) -> Iterator[AuditMessage
                     raise ValueError("conversation phase is invalid")
                 if speaker == "codex" and phase not in (None, "commentary", "final", "final_answer"):
                     continue
-                target.append(AuditMessage(timestamp, session_id, speaker, message, phase))
+                target.append((context_index, AuditMessage(timestamp, session_id, speaker, message, phase, model, reasoning_effort)))
             except (ValueError, TypeError) as error:
                 raise TranscriptFormatError(f"{transcript.name}: line {line_number}: {error}") from error
 
-    # 同じ発言が二形式で保存された場合だけ、対応する件数を差し引く。
-    remaining = Counter((item.speaker, item.message) for item in events)
-    messages = list(events)
-    for item in responses:
-        key = (item.speaker, item.message)
-        if remaining[key]:
-            remaining[key] -= 1
+    # 同じ設定区間で従来どおり件数を照合し、残った二形式は同時刻の場合だけ
+    # 区間をまたぐ同一発言として照合する。採用するevent_msgの設定を保つ。
+    unmatched_events = list(events)
+    unmatched_responses = []
+    for context, item in responses:
+        match = next((index for index, (other_context, other) in enumerate(unmatched_events)
+                      if other_context == context and other.speaker == item.speaker
+                      and other.message == item.message), None)
+        if match is None:
+            unmatched_responses.append((context, item))
         else:
+            unmatched_events.pop(match)
+    messages = [item for _, item in events]
+    for context, item in unmatched_responses:
+        match = next((index for index, (other_context, other) in enumerate(unmatched_events)
+                      if other_context != context and other.timestamp == item.timestamp
+                      and other.speaker == item.speaker and other.message == item.message), None)
+        if match is None:
             messages.append(item)
+        else:
+            unmatched_events.pop(match)
     if not messages:
         raise TranscriptFormatError(f"{transcript.name}: no supported conversation events were found")
     yield from sorted(messages, key=lambda item: item.timestamp)
@@ -249,7 +273,11 @@ def _update_locked(destination: Path, staging: Path, branch: str, session: str, 
             extracted = list(extract_messages(path, name))
             if path == transcript and current.exists():
                 previous = list(extract_messages(current, name))
-                if extracted[:len(previous)] != previous:
+                if [asdict(item) | {"model": None, "reasoning_effort": None}
+                    for item in extracted[:len(previous)]] != [
+                    asdict(item) | {"model": None, "reasoning_effort": None}
+                    for item in previous
+                ]:
                     raise TranscriptFormatError("source prefix changed; manual reconciliation required")
             start = source_offsets.get(name, 0) + counts[name]
             if len(extracted) < start:
