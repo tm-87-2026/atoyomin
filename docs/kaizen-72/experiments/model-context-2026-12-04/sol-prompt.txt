@@ -1,0 +1,39 @@
+あなたは会話ログ振り返りの「評価地点B」を実行する。ユーザー承認済みの実験である。サブエージェントは使わない。Git管理ファイルは変更しない。成果物は /tmp/kaizen-72-model-experiment-20261204/sol/ だけへ保存する。
+
+目的:
+- Lunaが評価地点Aで作った索引と3件のエピソードだけを使い、横断統合を加える価値を評価する。
+- 生ログ、セッションCSV、既存28エピソードは読まない。Lunaの抽出をやり直さない。
+- 件数を作るために無理に統合しない。
+
+入力:
+- /tmp/kaizen-72-model-experiment-20261204/luna/index.jsonl
+- /tmp/kaizen-72-model-experiment-20261204/luna/episodes.jsonl
+- /tmp/kaizen-72-model-experiment-20261204/luna/checkpoint.json
+- /workspaces/atoyomin/.worktrees/kaizen-72/.agents/skills/conversation-review/SKILL.md の「全バッチの完了後」以降と所見確定条件
+- /workspaces/atoyomin/.worktrees/kaizen-72/docs/adr/0017-ground-conversation-review-properties-and-targets.md
+
+処理:
+1. 索引から、同じ人間の行動やCodexの失敗傾向を示す可能性がある組み合わせを探す。
+2. 候補に対応するエピソードだけを読む。今回は3件なので必要なら全件を読んでよい。
+3. 横断統合できる候補は、複数エピソードが同じ再利用可能な人間のCodex活用行動を支える場合だけ採用する。
+4. 単独でも、承認に至った修正から具体的な次回行動を導ける場合はsingle_episode_candidateとして残す。ただし外部プラクティスを読んでいないため、改善所見を確定しない。
+5. integration.jsonへ次の構造を保存する。
+{
+  "version": 1,
+  "model": "gpt-6-sol",
+  "reasoning_effort": "medium",
+  "input_episode_ids": [...],
+  "cross_episode_candidates": [{"candidate_id":"...","episode_ids":[...],"observation":"...","possible_human_action":"...","status":"candidate|insufficient"}],
+  "single_episode_candidates": [{"episode_id":"...","observation":"...","possible_human_action":"...","status":"candidate|insufficient"}],
+  "added_value": {"status":"material|limited|none","reason":"..."},
+  "limitations": [...]
+}
+6. run-notes.mdへ、読んだファイル、読まなかったファイル、統合判断、再生成の有無を簡潔に書く。
+7. PythonでJSON構文、必須キー、input_episode_idsとLunaのepisode_id集合の一致を検証し、validation.jsonへ結果を保存する。
+
+完了条件:
+- 生ログとCSVを読まない。
+- Lunaの全episode_idを入力として記録する。
+- 無理に所見を確定しない。
+- JSON検証が成功する。
+- 最終応答は件数、added_value、保存先、制約だけを簡潔に報告する。
