@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import copy
 import json
 import tempfile
 import unittest
@@ -28,6 +29,7 @@ def report() -> dict:
         "targets": {"version": 1, "targets": [{
             "repository": "owner/repo", "path": "docs/audit/example.jsonl",
             "sha256": "a" * 64, "method": "matched", "pr": 12, "branch": "feat/example",
+            "issue": 34, "project_status": "Done", "explicit_selection": False, "interim": False,
         }]},
         "metrics": [{
             "id": "one", "label": "ログ <A>", "sessions": [
@@ -55,6 +57,85 @@ def report() -> dict:
 
 
 class HtmlReportTest(unittest.TestCase):
+    def test_explicit_selection_accepts_unresolved_pr_and_issue(self) -> None:
+        """対応未確定のログも明示選択なら途中経過として保存できる。"""
+
+        for pr, issue in ((12, None), (None, None)):
+            with self.subTest(pr=pr, issue=issue):
+                value = report()
+                target = value["targets"]["targets"][0]
+                target.update(
+                    method="manual", reason="対応未確定を確認して明示選択",
+                    pr=pr, issue=issue, project_status="unknown",
+                    explicit_selection=True, interim=True,
+                )
+                document = MODULE.render_report(value)
+                self.assertIn("途中経過", document)
+                self.assertIn("Issue 未確定", document)
+                self.assertIn("PR #12" if pr else "PR 未確定", document)
+                target["explicit_selection"] = False
+                with self.assertRaises(MODULE.ReportError):
+                    MODULE.render_report(value)
+                target["explicit_selection"] = True
+                target["method"] = "matched"
+                with self.assertRaises(MODULE.ReportError):
+                    MODULE.render_report(value)
+
+    def test_project_status_audit_is_visible_and_validated(self) -> None:
+        """明示選択した進行中タスクの状態と途中経過を監査詳細へ残す。"""
+
+        value = report()
+        target = value["targets"]["targets"][0]
+        target.update(issue=34, project_status="In Progress", explicit_selection=True, interim=True)
+        document = MODULE.render_report(value)
+        self.assertIn("対象と選択時のタスク状態", document)
+        self.assertIn("In Progress", document)
+        self.assertIn("途中経過", document)
+        self.assertIn("Issue #34", document)
+        target["explicit_selection"] = False
+        with self.assertRaises(MODULE.ReportError):
+            MODULE.render_report(value)
+
+    def test_project_status_rejects_unconfirmed_default_selection(self) -> None:
+        """未登録・取得不能・進行中を既定の完成対象へ入れない。"""
+
+        for status in ("Todo", "In Progress", "unregistered", "unknown", "unavailable"):
+            with self.subTest(status=status):
+                value = report()
+                value["targets"]["targets"][0].update(
+                    project_status=status, explicit_selection=False, interim=True,
+                )
+                with self.assertRaises(MODULE.ReportError):
+                    MODULE.render_report(value)
+                value["targets"]["targets"][0]["explicit_selection"] = True
+                self.assertIn("途中経過", MODULE.render_report(value))
+
+    def test_new_report_requires_task_audit_and_legacy_reports_remain_readable(self) -> None:
+        """新規生成の必須監査情報と旧形式の読取互換を分離する。"""
+
+        value = report()
+        target = value["targets"]["targets"][0]
+        self.assertIn("Issue #34", MODULE.render_report(value))
+        for missing in ("pr", "issue", "project_status", "explicit_selection", "interim"):
+            with self.subTest(missing=missing):
+                broken = copy.deepcopy(value)
+                del broken["targets"]["targets"][0][missing]
+                with self.assertRaises(MODULE.ReportError):
+                    MODULE.render_report(broken)
+        legacy = copy.deepcopy(value["targets"])
+        for field in ("issue", "project_status", "explicit_selection", "interim"):
+            del legacy["targets"][0][field]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.md"
+            path.write_text("```json conversation-review-targets\n" + json.dumps(legacy) + "\n```", encoding="utf-8")
+            self.assertEqual(MODULE.read_targets(path), legacy)
+        for bad in ("Closed", None, "Done-->"):
+            with self.subTest(status=bad):
+                broken = copy.deepcopy(value)
+                broken["targets"]["targets"][0]["project_status"] = bad
+                with self.assertRaises(MODULE.ReportError):
+                    MODULE.render_report(broken)
+
     def test_charts_use_two_columns_and_collapse_to_one_on_narrow_screens(self) -> None:
         document = MODULE.render_report(report())
 

@@ -1,62 +1,63 @@
-# セッション構成表示の再完了確認
+# 会話ログの振り返りの最終完了確認
 
 ## 基本情報
 
 - 対象Issue: #72
-- 確認日: 2026-11-27
+- 確認日: 2026-12-09
 - 状態: 通過
-- 確認担当: 修正後のセッション構成表示の完了確認サブエージェント
+- 確認担当: TODO-014独立完了確認サブエージェント
 - 入力: [要求書](requirements.md)、[設計書](design.md)、[TODO](todo.md)
 
 ## 確認対象
 
-前回の完了確認で不通過とした旧長大化閾値の除去と、セッション構成表示への影響を再確認した。conversation-review Skill、HTML生成入力、`extract_signals.py`、`render_report.py`、テスト、[実HTML](../conversation-reviews/2026-11-27-kaizen-73-docs-49-env-28-html-dashboard.html)、実際の未コミット差分を独立して照合した。未追跡の `docs/audit/kaizen-72.jsonl` は変更対象にも検証入力にも含めていない。
-
-指定された `/tmp/kaizen-72-signals.json` は、同じ入力3ログを現行 `extract_signals.py` へ渡して再生成されている。新スキーマの `session_composition`、12セッション・211ラリー、セッション別の生値を確認し、実HTMLと一致した。旧スキーマの `long_session_threshold_match`、`long_session_candidates`、`threshold_session_keys` は含まれない。
+`kaizen/72` の `origin/kaizen/72` との差分と未コミット変更を確認した。今回の変更はProject Statusによる既定対象選択、HTML監査情報、TODO-020の運用案であり、過去の実装・実ログ検証は[TODOの実施記録](todo.md#実施記録)と既存レポートを根拠として照合した。未追跡の `docs/audit/kaizen-72.jsonl` は対象にも変更にも含めていない。
 
 ## 要求の確認
 
-今回の修正が直接扱う要求の判定と根拠を示す。
+各要求の判定と主な根拠を示す。詳細な過去の実施経過はTODOの実施記録を参照する。
 
 | 要求ID | 判定 | 実際の変更・検証根拠 |
 | --- | --- | --- |
-| REQ-002 | 充足 | 実HTML概要は「長大化に該当したセッションは2件」を削除し、「3ログ12セッション」でセッション別のラリー数・発言数・文字数を確認できるという観察事実へ置き換わった。通常の読書経路に根拠のない長さの評価は残っていない。 |
-| REQ-003 | 充足 | 実HTMLはinline CSS・SVGだけで構成され、実行時 `script`、外部 `src`、外部HTTP参照がない。targetsコメントは1件あり、生成器の合成テストはHTMLエスケープ、危険なURLの拒否、非上書き保存を確認している。 |
-| REQ-004 | 充足（今回の修正による後退なし） | Skillの最大100発言・本文40,000文字を目安とする分析分割は維持されている。設計は、この値をトークン上限や品質を保証する閾値ではなく、分析範囲を分ける初期上限と定義している。セッション構成の評価基準には使われない。 |
-| REQ-006 | 充足 | 現行抽出結果と実HTMLは、`kaizen/73=1`、`docs/49=4`、`env/28=7` の計12セッション、ログ別ラリー5・53・153、各session_id・発言数・文字数で一致した。セッション構成は2列幅を占め、区画幅はログ内ラリー数に比例する。各区画の `title`、スクリーンリーダー用補助表、3グラフのhover・focus説明、ラリー総数、確認質問採用率を維持している。0ラリーは合成テストで専用マーカーと補助表に残る。現行抽出出力に長さの評価閾値はない。 |
+| REQ-001 | 充足 | [Skill](../../.agents/skills/conversation-review/SKILL.md)がPR・Issue・Project #3の一意な対応と`Done`を既定条件にし、除外理由、取得失敗、個別選択、再分析を分ける。TODO-022の模擬ケースと実ログ照合では追跡済み17ログ中11ログのみを既定候補とし、未確定4ログとPR不一致2ログを採用しなかった。 |
+| REQ-002 | 充足 | [索引付き再分析HTML](../conversation-reviews/2026-12-03-codex-usage-indexed-reanalysis.html)の所見・次回行動と、TODO-012・013の原文照合を確認した。生成器の所見ゲート、claim単位の人間発言根拠、0件許容、監査詳細の折りたたみは合成テストで確認した。 |
+| REQ-003 | 充足 | [HTML生成器](../../.agents/skills/conversation-review/scripts/render_report.py)は新規レポートにPR・Issue・Project Status等の監査項目を要求し、未確定の明示選択では不明値と途中経過を記録する。旧HTML・Markdownのtargets読取、エスケープ、外部URL制限、原子的な非上書き保存はテストと既存レポートの読取で確認した。 |
+| REQ-004 | 充足 | セッション別CSVの完全復元、索引・チェックポイントによる別セッション再開、3ログ・7バッチ・28エピソードの通し操作はTODO-013・018の記録を確認した。[実験結果](model-context-experiment-results.md)ではLuna lowの抽出不足と圧縮観測不能を分け、バッチとセッションの分離、実測優先・1.2トークン/文字・Sol実効枠の50%を継続検討の目安として設計・Skillに反映した。目安を残量測定や圧縮回避保証とは扱わない。 |
+| REQ-005 | 充足 | [評価観点](../../.agents/skills/conversation-review/references/human-collaboration-practices.md)と実HTMLの外部根拠を確認した。所見では資料の明記、ログへの推論、適用条件、不明条件を区別し、改善所見に適用可能な根拠を要求する。TODO-012・013の実例照合と合成テストを根拠とした。 |
+| REQ-006 | 充足 | [シグナル抽出器](../../.agents/skills/conversation-review/scripts/extract_signals.py)、[HTML生成器](../../.agents/skills/conversation-review/scripts/render_report.py)、実HTMLを確認した。5シグナルの候補・採否、セッション別生値、比例区画、0ラリー表示、ラリー数・確認質問率の単位別グラフ、ゼロ状態をTODO-012・013の実ログ値と合成テストが裏付ける。 |
 
 ## TODOの照合
 
-| TODO | 対応要求 | 判定と根拠 |
-| --- | --- | --- |
-| TODO-002 | REQ-006 | 修正完了。`extract_signals.py` から `MESSAGE_LIMIT`、`CHARACTER_LIMIT`、`long_session_threshold_match`、`long_session_candidates`、`threshold_session_keys` が除かれた。現行出力はセッション別のラリー数・発言数・文字数と、尺度別の最大値・対象キーを持つ閾値なしの `session_composition` を返す。 |
-| TODO-010 | REQ-002、REQ-003、REQ-005、REQ-006 | 充足。生成器はセッション配列の一意性、非負整数、ログ別ラリー合計、最大発言数・文字数との整合を検証する。比例区画、0ラリーマーカー、補助表、安全なHTML生成を合成テストで確認した。 |
-| TODO-011 | REQ-002、REQ-003、REQ-005、REQ-006 | 修正完了。実HTMLの旧概要がセッション構成の事実へ置き換わり、12セッションの帯、ラリー総数、確認質問採用率が現行値と一致した。 |
-| TODO-012 | REQ-002、REQ-003、REQ-005、REQ-006 | 今回の独立再確認対象は充足。前回不通過事項、実HTMLの表示値・アクセシビリティ・安全性、現行抽出出力、全テストを再確認した。 |
-| TODO-013・TODO-014 | REQ-001〜REQ-006 | TODO上で未完了。今回の担当範囲は修正後のセッション構成表示の再確認であり、手動起動から保存までの通し操作と全要求の最終完了確認は実施していない。 |
+TODO-001〜013、017〜022は[TODOの完了条件と実施記録](todo.md#完了条件依存関係)および実際のSkill・スクリプト・レポート・テストと対応した。旧Markdown設計に対するTODO-007〜009も当時の成果物と記録を保持している。今回の変更に直接関わるTODO-020〜022は、実験結果、合意済み運用、模擬ケース、実ログの既定選択結果まで照合した。TODO-014は本確認で完了し、TODO-015・016は公開前の別手続きとして未実施のままとする。
 
 ## 検証結果
 
-`python3 -m unittest discover -s tests -v` は40件すべて成功した。このうちconversation-reviewの31件は、2列幅、狭幅時の1列化、ラリー比例区画、区画の `title`、0ラリー専用マーカー、情報アイコンのhover・focus、スクリーンリーダー用補助表、HTMLエスケープ、外部依存なしを確認している。
-
-再生成された `/tmp/kaizen-72-signals.json` には `MESSAGE_LIMIT`、`CHARACTER_LIMIT`、`long_session_threshold_match`、`long_session_candidates`、`threshold_session_keys` のいずれもなく、`session_composition.top_by_metric` に発言数159、文字数30,987、ラリー数69の最大値と対象セッションキーが閾値なしで記録された。全12セッションのsession_id・ラリー数・発言数・文字数は実HTMLの12個の区画 `title` と補助表に一致した。
-
-実HTMLでは、旧概要「長大化に該当したセッションは2件」が消え、「3ログ12セッション」の構成説明へ変わった。構成帯は `.session-composition{grid-column:1/-1}` で2列幅を占める。区画幅は、例えば `docs/49` の44・1・1・7ラリーを740幅に対して614.34・13.96・13.96・97.74、`env/28` の18・6・5・31・21・69・3ラリーを87.06・29.02・24.18・149.93・101.57・333.73・14.51として描画し、ログ内ラリー比と一致した。幅が狭い区画でラリー数ラベルを省略しても、`title` と補助表には正確値が残る。
-
-ラリーグラフは5・53・153回、確認質問採用率は4/5、7/53、1/153を表示し、軸、目盛り、単位、凡例、代替説明を維持する。セッション構成を含む3グラフには `tabindex="0"` の情報アイコンと `role="tooltip"` があり、hover・focusの双方で説明を表示する。セッション区画はSVGの `title`、同じ正確値は12行のスクリーンリーダー用表で提供される。
-
-`PYTHONPYCACHEPREFIX=/tmp/kaizen-72-pycache python3 -m py_compile` を現存する `extract_signals.py` と `render_report.py` に対して実行し、成功した。`git diff --check` も成功した。最終の `git status --short --branch` で検証対象外の未追跡 `docs/audit/kaizen-72.jsonl` を確認したが、今回の検証による実装変更や生成物追加はない。
+- `python3 -m unittest discover -s tests -q`: 49件成功。
+- `python3 -m unittest discover -s tests/conversation_review -q`: 40件成功。
+- `git diff --check`: 成功。
+- `render_report.py targets` で2026-12-03の実HTMLから3件の分析済みキーを読取成功。
+- 完了タスク選択の実ログ11件という数はTODO-022の読取専用照合結果を引き継いだ。GitHubのProject状態は今回再取得しておらず、確認時点の外部状態の再保証ではない。
+- 実画面の表示、圧縮イベントの有無、最大コンテキスト占有量は今回再測定していない。表示はTODO-012の実画面確認と静的検査、圧縮は「不明」とした実験結果を引き継いだ。
 
 ## 残る課題
 
-- TODO-013の通し操作と、全要求・全TODOを対象にするTODO-014の最終完了確認は今回の担当範囲外であり、TODO記録どおり未実施である。
+- モデル分担の最適化と圧縮イベントの直接観測は将来課題。今回の完了条件には含めない。
 
 ## 判定
 
-**今回の再確認対象は通過。** 前回不通過とした長大化閾値は現行抽出器の契約と実HTMLの通常表示から除去され、閾値なしのセッション構成、12セッションの正確値、比例幅、アクセシビリティ、既存2グラフ、安全性を維持している。REQ-004の100発言・40,000文字は分析分割上限として別用途に保たれている。リポジトリ全体の最終完了には、残るTODO-013・TODO-014の実施が必要である。
+**通過。** REQ-001〜006と実装・検証対象のTODOに不足は見つからなかった。設計概要の古い「再開は未検証」という記述も実施結果と一致するよう修正済みで、全49テストと差分検査を再実行した。コミット・push・PR作成の許可はこの判定に含まれない。
+
+## TODO-025: property変更の独立確認
+
+2026-12-09、REQ-002・004・005、[ADR 0018](../adr/0018-classify-observable-conversation-review-gaps.md)、変更差分、TODO-023・024の実施根拠を、実装担当と分離して照合した。Microsoftの[Rubrics reference guide](https://learn.microsoft.com/en-us/microsoft-copilot-studio/guidance/kit-rubrics-reference#evaluation-themes-or-criteria)にある11基準の英語名と定義の要旨はADRおよび検証器の許可集合と一致した。これはAI生成応答の評価基準を索引へ転用する決定であり、人間の行動の良否や原因を基準名だけで判定しないという境界も維持されている。
+
+各 `human_feedback` の `property_assessment` は複数の公式名、原文位置、理由を持つ。検証器は重複名・非公式名・空の根拠・不正な行や話者を拒否し、`classified` は非空集合、`none` と `indeterminate` は空集合に限定する。索引の `properties` は全指摘の出現順の重複なし和集合と完全一致し、版番号2と詳細側の新形式の対応、同一エピソード内の版混在拒否を確認した。代表テストでは複数該当、該当なし、判定不能、条件付きの `Hallucination-free`、不正入力を実行している。意味上の適用可能性は機械検証だけでは確定できず、Skillは期待状態と実際の発言・成果物の照合を分析者へ要求している。
+
+旧28件は版番号・判定欄を持たない履歴版として、新形式と直接集計・比較しない規則をSkillと中間サマリ参照資料で確認した。保存済み旧詳細・索引を検証器へ入力し `{"episodes": 28, "status": "valid"}` を確認した。旧データ自体には変更を加えていない。対象ログ3件は保存ハッシュと一致した。TODO-020のモデル実験とセッション継続目安、Project `Done` による既定選択はSkill・設計に残り、property変更で破損していない。既存のTODO-014判定と合わせ、REQ-001〜006の充足判定を維持する。
+
+`python3 -m unittest discover -s tests -q` は50件成功、`git diff --check` も成功した。TODO-025は通過とし、TODO-015・016は別途ユーザー確認を要する公開手続きとして未実施のままとする。
 
 ## 関連資料
 
 - [開発ワークフロー](../development/development-workflow.md)
-- [HTML生成入力](../../.agents/skills/conversation-review/references/report-template.md)
-- [実HTML](../conversation-reviews/2026-11-27-kaizen-73-docs-49-env-28-html-dashboard.html)
+- [モデル・コンテキスト利用実験結果](model-context-experiment-results.md)
+- [索引付き再分析HTML](../conversation-reviews/2026-12-03-codex-usage-indexed-reanalysis.html)

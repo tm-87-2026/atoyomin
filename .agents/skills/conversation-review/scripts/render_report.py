@@ -48,17 +48,21 @@ def _url(value: Any, field: str) -> str:
     return value
 
 
-def validate_targets(value: Any) -> dict[str, Any]:
+def validate_targets(value: Any, *, for_render: bool = False) -> dict[str, Any]:
+    """完成対象を検証し、新規生成時だけ現在の監査項目を必須にする。"""
+
     if not isinstance(value, dict) or set(value) != {"version", "targets"} or value["version"] != 1:
         raise ReportError("targets must contain only version=1 and targets")
     if not isinstance(value["targets"], list) or not value["targets"]:
         raise ReportError("targets.targets must be a non-empty list")
     seen: set[tuple[str, str]] = set()
-    allowed = {"repository", "path", "sha256", "method", "pr", "branch", "reason"}
+    allowed = {"repository", "path", "sha256", "method", "pr", "branch", "reason", "issue", "project_status", "explicit_selection", "interim"}
     for index, target in enumerate(value["targets"]):
         field = f"targets.targets[{index}]"
         if not isinstance(target, dict) or not set(target) <= allowed:
             raise ReportError(f"{field} contains unknown fields")
+        if for_render and not {"pr", "issue", "project_status", "explicit_selection", "interim"} <= set(target):
+            raise ReportError(f"{field} lacks current task audit fields")
         repository = _text(target.get("repository"), f"{field}.repository")
         path = _text(target.get("path"), f"{field}.path")
         digest = _text(target.get("sha256"), f"{field}.sha256")
@@ -74,12 +78,32 @@ def validate_targets(value: Any) -> dict[str, Any]:
             raise ReportError(f"{field}.method must be matched or manual")
         if method == "manual":
             _text(target.get("reason"), f"{field}.reason")
-        if "pr" in target and (_integer(target["pr"], f"{field}.pr") == 0):
-            raise ReportError(f"{field}.pr must be positive")
+        if "pr" in target:
+            if target["pr"] is None:
+                if for_render and (method != "manual" or target.get("explicit_selection") is not True):
+                    raise ReportError(f"{field}.pr requires explicit manual selection when unresolved")
+            elif _integer(target["pr"], f"{field}.pr") == 0:
+                raise ReportError(f"{field}.pr must be positive")
         if "branch" in target:
             _text(target["branch"], f"{field}.branch")
         if "reason" in target:
             _text(target["reason"], f"{field}.reason")
+        if "project_status" in target:
+            status = target["project_status"]
+            if not isinstance(status, str) or status not in {"Todo", "In Progress", "Done", "unregistered", "unknown", "unavailable"}:
+                raise ReportError(f"{field}.project_status is invalid")
+            for name in ("explicit_selection", "interim"):
+                if not isinstance(target.get(name), bool):
+                    raise ReportError(f"{field}.{name} must be boolean")
+            if target["interim"] != (status != "Done") or (status != "Done" and not target["explicit_selection"]):
+                raise ReportError(f"{field} requires explicit selection and interim state for non-Done status")
+            if target.get("issue") is None:
+                if status in {"Todo", "In Progress", "Done", "unregistered"} or not target["explicit_selection"] or method != "manual":
+                    raise ReportError(f"{field}.issue requires explicit selection and unresolved status when unknown")
+            elif _integer(target["issue"], f"{field}.issue") == 0:
+                raise ReportError(f"{field}.issue must be positive")
+        elif {"issue", "explicit_selection", "interim"} & set(target):
+            raise ReportError(f"{field}.project_status is required for task audit fields")
         if (repository, path) in seen:
             raise ReportError(f"duplicate target: {repository} {path}")
         seen.add((repository, path))
@@ -121,7 +145,7 @@ def validate_report(data: Any) -> dict[str, Any]:
         raise ReportError(f"missing report fields: {sorted(required - set(data))}")
     for field in ("title", "generated_at", "period", "summary"):
         _text(data[field], field)
-    validate_targets(data["targets"])
+    validate_targets(data["targets"], for_render=True)
     if not isinstance(data["metrics"], list) or not data["metrics"]:
         raise ReportError("metrics must be a non-empty list")
     metric_ids: set[str] = set()
@@ -370,6 +394,14 @@ def render_report(data: dict[str, Any]) -> str:
     actions = "".join(f'<li><strong>{action_labels[a["kind"]]}</strong>: {_e(a["text"])} <a href="#{_e(a["finding_id"])}">{_e(a["finding_id"])}</a></li>' for a in data["actions"]) or '<li>確定所見に基づく次回行動はありません。</li>'
     detail_rows = "".join(f'<tr><th scope="row">{_e(m["label"])}</th><td>{len(m["sessions"])}</td><td>{m["human_turns"]}</td><td>{m["codex_turns"]}</td><td>{m["rallies"]} / {len(m["sessions"])} = {m["rallies"] / len(m["sessions"]) if m["sessions"] else 0:.2f}</td><td>{m["confirmation_adopted"]}/{m["codex_turns"]} ({_ratio(m["confirmation_adopted"], m["codex_turns"])})</td><td>{m["longest_messages"]}発言・{m["longest_characters"]}文字</td></tr>' for m in metrics)
     limitations = "".join(f'<li>{_e(item)}</li>' for item in data["limitations"]) or "<li>なし</li>"
+    target_rows = "".join(
+        f'<li><code>{_e(t["path"])}</code> / {"PR #" + str(t["pr"]) if t["pr"] is not None else "PR 未確定"} / '
+        f'{"Issue #" + str(t["issue"]) if t["issue"] is not None else "Issue 未確定"} / Project #3 Status: '
+        f'{_e(t["project_status"])} / '
+        f'選択: {"明示" if t["explicit_selection"] else "既定"} / '
+        f'{"途中経過" if t["interim"] else "完了確認済み"}</li>'
+        for t in data["targets"]["targets"]
+    )
     css = """*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#172033;font-family:system-ui,sans-serif;line-height:1.65}main{max-width:1120px;margin:auto;padding:1.5rem}header{background:#172554;color:white;padding:1.5rem;border-radius:1rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem;margin:1rem 0}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.75rem 0}.session-composition{grid-column:1/-1}.metric,.finding,figure,.zero,details{background:white;border:1px solid #dbe3ef;border-radius:.75rem;padding:.75rem}.metric strong{font-size:2rem;margin:.2rem}.metric span,.metric small{display:block;color:#526079}figure{margin:0}.chart-title{display:flex;align-items:center;gap:.45rem;position:relative}.chart-title h3{margin:.25rem 0}.info{display:inline-grid;place-items:center;width:1.15rem;height:1.15rem;border:1px solid #64748b;border-radius:50%;color:#475569;font-size:.75rem;font-weight:700;cursor:help}.info:focus{outline:2px solid #2563eb;outline-offset:2px}.tooltip{position:absolute;z-index:2;left:0;top:calc(100% + .35rem);max-width:28rem;padding:.55rem .7rem;border-radius:.5rem;background:#172033;color:white;font-size:.85rem;line-height:1.45;box-shadow:0 6px 18px #0f172a33;opacity:0;visibility:hidden;transform:translateY(-.2rem);transition:opacity .12s,transform .12s}.info:hover+.tooltip,.info:focus+.tooltip{opacity:1;visibility:visible;transform:translateY(0)}.finding{margin:1rem 0}.finding h4{margin-bottom:.2rem}svg{display:block;width:100%;min-height:0}.bars rect,.legend rect{fill:#2563eb}.bars text,.grid text,.legend text,.composition text{fill:#172033;font-size:12px}.grid line{stroke:#dbe3ef}.grid .axis{stroke:#526079;stroke-width:1.5}.composition-band{fill:#eef2f7;stroke:#94a3b8}.session-segment rect{stroke:white}.session-segment text{fill:white;font-weight:700;pointer-events:none}.session-0 rect{fill:#1d4ed8}.session-1 rect{fill:#0f766e}.session-2 rect{fill:#7c3aed}.session-3 rect{fill:#b45309}.session-4 rect{fill:#be123c}.session-5 rect{fill:#475569}.zero-session{stroke:#111827;stroke-width:3}details{margin-top:1rem}summary{cursor:pointer;font-weight:700}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:.5rem;text-align:left}.table-wrap{overflow:auto}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.zero{border-left:5px solid #16a34a}a{color:#1d4ed8}@media(max-width:760px){main{padding:.75rem}header{padding:1.25rem}.charts{grid-template-columns:1fr}svg{min-width:520px}.charts figure{overflow:auto}}@media print{body{background:white}main{max-width:none;padding:0}header{color:#000;background:white;border:1px solid #999}.tooltip{display:none}details{break-inside:avoid}details:not([open])>*:not(summary){display:block}.cards,.charts{display:block}.metric,figure,.finding{break-inside:avoid;margin:.5rem 0}a{color:#000;text-decoration:none}}"""
     return f'''<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(data['title'])}</title><style>{css}</style></head><body>
@@ -380,6 +412,7 @@ def render_report(data: dict[str, Any]) -> str:
 {findings_section('continue','継続すべき点')}{findings_section('improve','改善すべき点')}
 <section><h2>次回に試す行動</h2><ul>{actions}</ul></section>
 <details><summary>対象別の詳細値</summary><div class="table-wrap"><table><caption>グラフと同じ入力から生成した正確値</caption><thead><tr><th>対象</th><th>セッション</th><th>人間ターン</th><th>Codexターン</th><th>ラリー/セッション</th><th>確認質問採用率</th><th>最長</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details>
+<details><summary>対象と選択時のタスク状態</summary><ul>{target_rows}</ul></details>
 <details><summary>不明・未分析・失敗・限界</summary><ul>{limitations}</ul></details>
 </main></body></html>'''
 

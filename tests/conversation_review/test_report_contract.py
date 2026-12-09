@@ -30,13 +30,16 @@ class ReportContractTest(unittest.TestCase):
         cls.intermediate_summary = INTERMEDIATE_SUMMARY.read_text(encoding="utf-8")
 
     def test_skill_limits_evaluation_and_preserves_long_log_controls(self) -> None:
-        """人間だけを評価し、長いログの既存安全策を維持する。"""
+        """人間だけを評価し、長いログの保存・再開と継続の目安を維持する。"""
 
         required = (
             "評価対象は人間の指示、判断、提案した進め方だけ",
             "Codexの応答は、人間が何へ反応したかを理解する前後文脈",
             "索引付き中間サマリ",
-            "新しいCodexセッションで再開",
+            "完了だけを理由にCodexセッションを切り替えない",
+            "これまで投入した本文・固定資料・中間成果物",
+            "1文字あたり1.2トークン",
+            "237,500トークン",
             "チェックポイントと索引を先に読み",
             "境界の重複部分",
             "コンテキスト圧縮",
@@ -61,7 +64,8 @@ class ReportContractTest(unittest.TestCase):
             "explicit_approval",
             "property",
             "target",
-            "team_emergent",
+            "property_schema_version",
+            "Citation, traceability, or accountability",
             "チェックポイント",
             "処理済みの原文を読み直さず",
         ):

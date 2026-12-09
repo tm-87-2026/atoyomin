@@ -5,7 +5,7 @@
 生成入力は次の最上位項目を持つ。
 
 - `title`、`generated_at`、`period`、`summary`: 読者向けの概要。`title` は日付または期間とレポート目的を簡潔に示し、対象ブランチを列挙しない。
-- `targets`: `version: 1` と、repository、追跡中の `docs/audit/*.jsonl` path、SHA-256、`matched` または `manual` methodを持つ完成対象。manualにはreasonを付ける。
+- `targets`: `version: 1` と、repository、追跡中の `docs/audit/*.jsonl` path、SHA-256、`matched` または `manual` methodを持つ完成対象。manualにはreasonを付ける。新規HTML生成では`pr`、`issue`、Project #3の`project_status`、`explicit_selection`、`interim`の項目を必須とする。対応PR・Issueを特定できない明示選択では、未確定の番号を`null`にする。Issueが`null`ならStatusは`unknown`または`unavailable`とし、`manual`のreasonへ未確定の理由を記す。Statusは`Todo`、`In Progress`、`Done`、`unregistered`、`unknown`、`unavailable`から選ぶ。`Done`以外は明示選択かつ途中経過として記録する。既存HTML・Markdownのtargets読取にはこれらの追加項目を要求しない。
 - `metrics`: ログごとの一意なidとlabel、セッション配列の`sessions`、human_turns、codex_turns、rallies、confirmation_adopted、longest_messages、longest_characters、correction_adopted、repetition_adopted。各セッションは一意なsession_idと非負整数のrallies、messages、charactersを持つ。配列のラリー合計はログのralliesと、発言数・文字数の最大値はlongest_messages・longest_charactersと一致させる。
 - `evidence`: 一意なid、`speaker: human`、log、session_id、line、必要最小限のquote。
 - `findings`: 一意なid、continueまたはimproveのkind、title、observation、interpretation、proposal、scope、`reusable: true`、`actionable: true`、`evidence_complete: true`、claims。各claimは一意なid、text、1件以上の実在するevidence_idsを持つ。improveは `practice_applicable: true` と、id、HTTP/HTTPS url、official_statement、log_inference、applicability、unknown_conditionsを持つpracticeも必要。
