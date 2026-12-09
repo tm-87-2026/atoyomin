@@ -62,4 +62,4 @@
 - 低コスト化の別実験では、Luna lowは同じ12 CSVを処理できたが、既存28エピソードのうち位置が重なったのは3件だった。後段のSol mediumも抽出漏れを補えず、この構成は採用しない。既存28件は完全な正解集合ではない。
 - コンテキストの残量や圧縮の有無は測定できていない。TODO-020では日本語の文字数からトークン量を概算する軟らかい目安を定めた。全要求の独立した最終確認は完了している。
 
-実行手順と入力形式は[conversation-review Skill](../../.agents/skills/conversation-review/SKILL.md)、設計判断は[設計書](design.md)、検証記録は[TODO](todo.md)と[モデル別実験結果](model-context-experiment-results.md)を参照。
+実行手順と入力形式は[conversation-review Skill](../../.agents/skills/conversation-review/SKILL.md)、設計判断は[設計書](design.md)、検証記録は[TODO](todo.md)と[モデル別実験結果](experiments/model-context-2026-12-04/results.md)を参照。

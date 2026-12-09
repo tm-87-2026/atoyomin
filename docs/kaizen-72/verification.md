@@ -21,7 +21,7 @@
 | REQ-001 | 充足 | [Skill](../../.agents/skills/conversation-review/SKILL.md)がPR・Issue・Project #3の一意な対応と`Done`を既定条件にし、除外理由、取得失敗、個別選択、再分析を分ける。TODO-022の模擬ケースと実ログ照合では追跡済み17ログ中11ログのみを既定候補とし、未確定4ログとPR不一致2ログを採用しなかった。 |
 | REQ-002 | 充足 | [索引付き再分析HTML](../conversation-reviews/2026-12-03-codex-usage-indexed-reanalysis.html)の所見・次回行動と、TODO-012・013の原文照合を確認した。生成器の所見ゲート、claim単位の人間発言根拠、0件許容、監査詳細の折りたたみは合成テストで確認した。 |
 | REQ-003 | 充足 | [HTML生成器](../../.agents/skills/conversation-review/scripts/render_report.py)は新規レポートにPR・Issue・Project Status等の監査項目を要求し、未確定の明示選択では不明値と途中経過を記録する。旧HTML・Markdownのtargets読取、エスケープ、外部URL制限、原子的な非上書き保存はテストと既存レポートの読取で確認した。 |
-| REQ-004 | 充足 | セッション別CSVの完全復元、索引・チェックポイントによる別セッション再開、3ログ・7バッチ・28エピソードの通し操作はTODO-013・018の記録を確認した。[実験結果](model-context-experiment-results.md)ではLuna lowの抽出不足と圧縮観測不能を分け、バッチとセッションの分離、実測優先・1.2トークン/文字・Sol実効枠の50%を継続検討の目安として設計・Skillに反映した。目安を残量測定や圧縮回避保証とは扱わない。 |
+| REQ-004 | 充足 | セッション別CSVの完全復元、索引・チェックポイントによる別セッション再開、3ログ・7バッチ・28エピソードの通し操作はTODO-013・018の記録を確認した。[実験結果](experiments/model-context-2026-12-04/results.md)ではLuna lowの抽出不足と圧縮観測不能を分け、バッチとセッションの分離、実測優先・1.2トークン/文字・Sol実効枠の50%を継続検討の目安として設計・Skillに反映した。目安を残量測定や圧縮回避保証とは扱わない。 |
 | REQ-005 | 充足 | [評価観点](../../.agents/skills/conversation-review/references/human-collaboration-practices.md)と実HTMLの外部根拠を確認した。所見では資料の明記、ログへの推論、適用条件、不明条件を区別し、改善所見に適用可能な根拠を要求する。TODO-012・013の実例照合と合成テストを根拠とした。 |
 | REQ-006 | 充足 | [シグナル抽出器](../../.agents/skills/conversation-review/scripts/extract_signals.py)、[HTML生成器](../../.agents/skills/conversation-review/scripts/render_report.py)、実HTMLを確認した。5シグナルの候補・採否、セッション別生値、比例区画、0ラリー表示、ラリー数・確認質問率の単位別グラフ、ゼロ状態をTODO-012・013の実ログ値と合成テストが裏付ける。 |
 
@@ -59,5 +59,9 @@ TODO-001〜013、017〜022は[TODOの完了条件と実施記録](todo.md#完了
 ## 関連資料
 
 - [開発ワークフロー](../development/development-workflow.md)
-- [モデル・コンテキスト利用実験結果](model-context-experiment-results.md)
+- [モデル・コンテキスト利用実験結果](experiments/model-context-2026-12-04/results.md)
 - [索引付き再分析HTML](../conversation-reviews/2026-12-03-codex-usage-indexed-reanalysis.html)
+
+## 中間成果物の保存先の再確認
+
+2026-12-09、正式なレポートの中間サマリ・索引・チェックポイントを、実験データと分けて `docs/conversation-reviews/artifacts/<レポート名>/` に配置した。28件の詳細・索引を移動後のパスで検証し、対象3ログのSHA-256一致、文書の相対リンク、全50テストを確認した。実験データは `docs/kaizen-72/experiments/` に残し、監査ログは変更していない。
