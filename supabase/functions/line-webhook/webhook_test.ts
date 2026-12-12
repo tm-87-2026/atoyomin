@@ -36,6 +36,7 @@ async function request(body: string, signature?: string) {
   })
 }
 const textEvent = {
+  webhookEventId: 'fictional-event',
   type: 'message',
   source: { type: 'user', userId: 'fictional-user' },
   message: { type: 'text', text: '架空本文\n日本語' },
@@ -93,7 +94,7 @@ Deno.test('method, missing config, empty events and invalid authenticated envelo
   equal(calls, 0)
 })
 
-Deno.test('only one-to-one text events reply with the fixed confirmation, preserving raw Japanese/newline bytes', async () => {
+Deno.test('only one-to-one text events receive the URL guidance reply', async () => {
   const calls: { url: string; init: RequestInit | undefined }[] = []
   const handler = createWebhook(config, (url, init) => {
     calls.push({ url: String(url), init })
@@ -116,6 +117,7 @@ Deno.test('only one-to-one text events reply with the fixed confirmation, preser
         {
           events: [...ignored, textEvent, {
             ...textEvent,
+            webhookEventId: 'fictional-second-event',
             replyToken: 'fictional-second',
           }],
         },
@@ -138,11 +140,7 @@ Deno.test('only one-to-one text events reply with the fixed confirmation, preser
   )
   equal(JSON.parse(String(calls[0].init?.body)), {
     replyToken: 'fictional-reply',
-    messages: [{
-      type: 'text',
-      text:
-        'メッセージを受信しました。接続確認用の返信です。記事は保存していません。',
-    }],
+    messages: [{ type: 'text', text: '記事のURLを送ってください。' }],
   })
   equal(JSON.parse(String(calls[1].init?.body)).replyToken, 'fictional-second')
   equal(await response.text(), 'ok')
@@ -172,7 +170,12 @@ Deno.test('reply failures return 502, process every event once and never expose 
         )
       })
       const response = await handler(
-        await request(JSON.stringify({ events: [textEvent, textEvent] })),
+        await request(JSON.stringify({
+          events: [textEvent, {
+            ...textEvent,
+            webhookEventId: 'fictional-second-event',
+          }],
+        })),
       )
       equal(response.status, 502)
       equal(calls, 2)
@@ -211,5 +214,165 @@ Deno.test('reply is aborted after five seconds without retry', async () => {
   equal(calls, 1)
   if (performance.now() - started < 4900) {
     throw new Error('Aborted before the configured timeout')
+  }
+})
+
+Deno.test('saves one extracted URL, retries replies for duplicate events and saves a later resend separately', async () => {
+  const saves: unknown[] = []
+  const replies: unknown[] = []
+  const processedEvents = new Set<string>()
+  let titleCalls = 0
+  const handler = createWebhook(config, (_url, init) => {
+    replies.push(JSON.parse(String(init?.body)))
+    return Promise.resolve(new Response())
+  }, {
+    articleStore: {
+      hasEvent: (eventId) => Promise.resolve(processedEvents.has(eventId)),
+      save: (article) => {
+        saves.push(article)
+        if (processedEvents.has(article.webhook_event_id)) {
+          return Promise.resolve('duplicate')
+        }
+        processedEvents.add(article.webhook_event_id)
+        return Promise.resolve('saved')
+      },
+    },
+    getTitle: () => {
+      titleCalls++
+      return Promise.resolve('架空タイトル')
+    },
+  })
+  const first = {
+    ...textEvent,
+    message: { type: 'text', text: '気になる記事 https://example.com/story。' },
+  }
+  equal(
+    (await handler(await request(JSON.stringify({ events: [first, first] }))))
+      .status,
+    200,
+  )
+  equal(saves.length, 1)
+  equal(saves[0], {
+    url: 'https://example.com/story',
+    title: '架空タイトル',
+    line_user_id: 'fictional-user',
+    webhook_event_id: 'fictional-event',
+  })
+  equal(
+    replies.map((reply) =>
+      (reply as { messages: { text: string }[] }).messages[0].text
+    ),
+    ['記事を保存しました。'],
+  )
+  equal(titleCalls, 1)
+  equal(
+    (await handler(await request(JSON.stringify({ events: [first] })))).status,
+    200,
+  )
+  equal(
+    (replies[1] as { messages: { text: string }[] }).messages[0].text,
+    '記事は保存済みです。',
+  )
+  const later = { ...first, webhookEventId: 'fictional-new-event' }
+  equal(
+    (await handler(await request(JSON.stringify({ events: [later] })))).status,
+    200,
+  )
+  equal(saves.length, 2)
+  equal(
+    (saves[1] as { webhook_event_id: string }).webhook_event_id,
+    'fictional-new-event',
+  )
+})
+
+Deno.test('rejects no URL and multiple URLs without saving and never reports success after database failure', async () => {
+  const saves: unknown[] = []
+  const replies: string[] = []
+  const handler = createWebhook(config, (_url, init) => {
+    replies.push(
+      (JSON.parse(String(init?.body)) as { messages: { text: string }[] })
+        .messages[0].text,
+    )
+    return Promise.resolve(new Response())
+  }, {
+    articleStore: {
+      hasEvent: () => Promise.resolve(false),
+      save: (article) => {
+        saves.push(article)
+        return Promise.reject(
+          new Error('fictional-user fictional-event fictional-secret'),
+        )
+      },
+    },
+    getTitle: () => Promise.resolve(null),
+  })
+  const events = [
+    textEvent,
+    {
+      ...textEvent,
+      webhookEventId: 'second-event',
+      message: { type: 'text', text: 'https://a.example https://b.example' },
+    },
+    {
+      ...textEvent,
+      webhookEventId: 'third-event',
+      message: { type: 'text', text: 'https://example.com/article' },
+    },
+  ]
+  const original = console.error
+  const logs: unknown[][] = []
+  console.error = (...args: unknown[]) => logs.push(args)
+  try {
+    equal(
+      (await handler(await request(JSON.stringify({ events })))).status,
+      200,
+    )
+  } finally {
+    console.error = original
+  }
+  equal(saves.length, 1)
+  equal(replies, [
+    '記事のURLを送ってください。',
+    'URLは1件ずつ送ってください。',
+    '記事を保存できませんでした。時間をおいてもう一度送ってください。',
+  ])
+  equal(logs, [['article_save_failed']])
+})
+
+Deno.test('acknowledges permanent duplicate reply failures and retries temporary failures', async () => {
+  const event = {
+    ...textEvent,
+    message: { type: 'text', text: 'https://example.com/article' },
+  }
+  for (const failure of ['permanent', 'server', 'network']) {
+    let saves = 0
+    const handler = createWebhook(
+      config,
+      () => {
+        if (failure === 'network') {
+          return Promise.reject(new Error('fictional upstream detail'))
+        }
+        return Promise.resolve(
+          new Response('upstream detail', {
+            status: failure === 'permanent' ? 400 : 500,
+          }),
+        )
+      },
+      {
+        articleStore: {
+          hasEvent: () => Promise.resolve(true),
+          save: () => {
+            saves++
+            return Promise.resolve('saved')
+          },
+        },
+      },
+    )
+    equal(
+      (await handler(await request(JSON.stringify({ events: [event] }))))
+        .status,
+      failure === 'permanent' ? 200 : 502,
+    )
+    equal(saves, 0)
   }
 })
