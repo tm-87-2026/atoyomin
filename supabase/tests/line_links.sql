@@ -105,6 +105,27 @@ set local role authenticated;
 select pg_temp.check_result(not exists (select from public.start_line_link()));
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
 select pg_temp.check_result(not public.unlink_my_line(:'link_id'));
+-- 本人用の公開関数に他人の利用者IDを追加しても、どちらの紐付けも変わらない。
+savepoint extra_user_id;
+reset role;
+insert into private.line_links(user_id,line_user_id)
+values ('00000000-0000-4000-8000-000000000002','other-sender');
+select jsonb_agg(l order by id) as before_links from private.line_links l \gset
+set local role authenticated;
+do $$
+begin
+  perform public.unlink_my_line(
+    p_user_id => '00000000-0000-4000-8000-000000000001'::uuid,
+    p_link_id => (select link_id from public.get_my_account())
+  );
+  raise exception '本人用解除に利用者IDを指定できました';
+exception when undefined_function then null;
+end;
+$$;
+reset role;
+select pg_temp.check_result(jsonb_agg(l order by id) = :'before_links'::jsonb)
+from private.line_links l;
+rollback to extra_user_id;
 select pg_temp.check_result(public.line_link_status(:'attempt_id') is null);
 select * from public.start_line_link() \gset other_
 set local role service_role;
@@ -140,6 +161,38 @@ set local role authenticated;
 select pg_temp.check_result(public.line_link_status(:'attempt_id')='expired');
 set local role service_role;
 select pg_temp.check_result(public.claim_line_link('expired','sender',:'start_code') is null);
+
+-- 続行後に中止した場合、発行済みのnonceで成功通知が届いても成立しない。
+set local role authenticated;
+select * from public.start_line_link() \gset
+set local role service_role;
+select pg_temp.check_result(public.claim_line_link('claim3','sender',:'start_code') = :'attempt_id');
+select pg_temp.check_result(public.set_line_token(:'attempt_id','sender',repeat('c',64)));
+set local role authenticated;
+select public.confirm_line_link(:'attempt_id',repeat('c',64)) as nonce \gset
+select pg_temp.check_result(public.line_link_status(:'attempt_id')='pending');
+select pg_temp.check_result(public.cancel_line_link(:'attempt_id'));
+set local role service_role;
+select pg_temp.check_result(not public.finish_line_link('late-cancelled','sender',:'nonce',true));
+set local role authenticated;
+select pg_temp.check_result(public.line_link_status(:'attempt_id')='cancelled');
+select pg_temp.check_result((select link_id is null from public.get_my_account()));
+
+-- 発行後に期限を過ぎたnonceも、正しい送信者からの成功通知に使えない。
+select * from public.start_line_link() \gset
+set local role service_role;
+select pg_temp.check_result(public.claim_line_link('claim4','sender',:'start_code') = :'attempt_id');
+select pg_temp.check_result(public.set_line_token(:'attempt_id','sender',repeat('d',64)));
+set local role authenticated;
+select public.confirm_line_link(:'attempt_id',repeat('d',64)) as nonce \gset
+select pg_temp.check_result(public.line_link_status(:'attempt_id')='pending');
+reset role;
+update private.link_attempts set expires_at = clock_timestamp() where attempt_id = :'attempt_id';
+set local role service_role;
+select pg_temp.check_result(not public.finish_line_link('late-expired','sender',:'nonce',true));
+set local role authenticated;
+select pg_temp.check_result(public.line_link_status(:'attempt_id')='expired');
+select pg_temp.check_result((select link_id is null from public.get_my_account()));
 
 reset role;
 insert into auth.users(id) select gen_random_uuid() from generate_series(1,18);

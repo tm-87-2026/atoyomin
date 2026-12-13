@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  createAccess,
   createSession,
   resolvePage,
   Reauthenticate,
@@ -175,7 +176,6 @@ test("タブごとの通知先を分離し再読込時だけ同じタブ内の�
 });
 
 test("本人照合に失敗すると拒否し、更新と有効期限を判定、ログアウトは現在だけ", async () => {
-  const { createAccess } = await import("../src/app/session.ts");
   let session = {
     user: { id: "a" },
     access_token: "one",
@@ -214,4 +214,116 @@ test("本人照合に失敗すると拒否し、更新と有効期限を判定�
   await assert.rejects(access.identify(signal), Reauthenticate);
   await access.logout();
   assert.equal(scope, "local");
+});
+
+test(
+  "照合が5秒でタイムアウトしたら待機中の再照合も失敗し、遅い成功で復元しない",
+  { timeout: 2000 },
+  async (t) => {
+    const { store, useRead } = setup();
+    await store.open("/");
+    const view = store.getState();
+    const timeout = new AbortController();
+    const timer = t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+    const late = Promise.withResolvers();
+    useRead(() => late.promise);
+    const first = store.check(view);
+    const queued = store.check(view);
+    assert.deepEqual(timer.mock.calls[0].arguments, [5000]);
+    timeout.abort();
+    assert.deepEqual(await Promise.all([first, queued]), [false, false]);
+    assert.equal(view.signal.aborted, true);
+    assert.equal(store.getState().kind, "error");
+    useRead(async () => ({ ...account, linkId: null }));
+    await store.open("/");
+    late.resolve(account);
+    await late.promise;
+    assert.equal(store.getState().account.linkId, null);
+  },
+);
+
+test("取得後の再照合中にログアウト・失効・利用者変更・再紐付けがあれば旧データを公開しない", async () => {
+  const { createResource } = await import("../src/lib/resource.ts");
+  for (const transition of ["logout", "expire", "user", "link"]) {
+    const { store, useRead } = setup();
+    useRead(async () => ({ ...account, admin: true }));
+    await store.open("/admin/links");
+    const view = store.getState();
+    const pending = Promise.withResolvers(),
+      started = Promise.withResolvers();
+    useRead(() => {
+      started.resolve();
+      return pending.promise;
+    });
+    const resource = createResource(
+      view.signal,
+      () => store.check(view),
+      async () => "旧データ",
+    );
+    const changes = [];
+    resource.subscribe(() => changes.push(resource.getState().kind));
+    const loading = resource.load();
+    await started.promise;
+    if (transition === "logout") await store.logout();
+    else if (transition === "expire") store.expire();
+    else {
+      useRead(async () =>
+        transition === "user"
+          ? { ...account, id: "other" }
+          : { ...account, linkId: "new" },
+      );
+      await store.open("/");
+    }
+    pending.resolve(account);
+    await loading;
+    assert.equal(view.signal.aborted, true, transition);
+    assert.ok(!changes.includes("success"), transition);
+  }
+});
+
+test("更新失敗、認証の拒否、本人確認中のトークン変更は再認証に戻す", async () => {
+  const user = { id: "one" };
+  const session = {
+    user,
+    access_token: "first",
+    expires_at: Date.now() / 1000 + 3600,
+  };
+  for (const cause of ["refresh", "unauthorized", "rotated"]) {
+    let fail = false,
+      rotated = false;
+    const access = createAccess({
+      auth: {
+        getSession: async () =>
+          fail && cause === "refresh"
+            ? { data: { session: null }, error: Error() }
+            : {
+                data: {
+                  session: rotated
+                    ? { ...session, access_token: "second" }
+                    : session,
+                },
+              },
+        getUser: async () =>
+          fail && cause === "unauthorized"
+            ? { data: { user: null }, error: { status: 401 } }
+            : { data: { user } },
+      },
+      rpc: () => ({
+        abortSignal: async () => {
+          rotated = fail && cause === "rotated";
+          return {
+            data: [{ display_name: "本人", is_admin: true, link_id: "first" }],
+          };
+        },
+      }),
+    });
+    const store = createSession(access);
+    await store.open("/admin/links");
+    const view = store.getState();
+    assert.equal(view.path, "/admin/links");
+    fail = true;
+    assert.equal(await store.check(view), false);
+    assert.deepEqual(store.getState(), { kind: "login", expired: true }, cause);
+    assert.equal(view.signal.aborted, true);
+  }
 });

@@ -29,7 +29,9 @@ race() {
   read -rt 5 -u "$reader" output
   [[ "$output" == waiting ]]
   coproc WAITER { PGAPPNAME=link_waiter run_sql -c "set statement_timeout='15s'; $second"; }
-  local result=${WAITER[0]} waiter=$WAITER_PID
+  local result waiter=$WAITER_PID
+  # 後続側が読み取り前に終了するとBashがcoprocの元の記述子を閉じるため、複製しておく。
+  exec {result}<&"${WAITER[0]}"
   for _ in {1..100}; do
     blocked=$(run_sql -c "select exists(select from pg_stat_activity where
       application_name='link_waiter' and cardinality(pg_blocking_pids(pid))>0)")
@@ -41,6 +43,7 @@ race() {
   exec {writer}>&-
   wait "$pid"
   read -rt 5 -u "$result" output
+  exec {result}<&-
   wait "$waiter"
   [[ "$output" == "$expected" ]]
   echo "成功: $scenario"
