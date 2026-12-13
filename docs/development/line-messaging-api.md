@@ -31,7 +31,7 @@
 
 ## ローカルで検証する
 
-Denoは開発コンテナに含まれません。[インストール手順](https://docs.deno.com/runtime/getting_started/installation/)を参照してDeno 2.5.6を別途用意し、`deno --version`で確認します。関数と補助スクリプトはDenoでチェックし、ブラウザ向けESLintの範囲から分離しています。外部パッケージやLINE SDKは使いません。
+[開発コンテナ](../../.devcontainer/Dockerfile)にはDeno 2.5.6を含めています。`deno --version`で確認します。関数と補助スクリプトはDenoでチェックし、ブラウザ向けESLintの範囲から分離しています。外部パッケージやLINE SDKは使いません。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -48,7 +48,7 @@ pnpm build
 
 今回はローカルDocker環境の整備が難航したため、2026-11-18の合意により、ローカルSupabase起動・HTTP経路は未実施として記録します。上記チェック後、設定前条件を満たして開発用Supabaseへデプロイし、公開URLの署名試験・Verify・実LINE受信返信を直接確認します。Docker互換性の成功は主張しません。
 
-以下はDockerを利用できる別環境でローカルSupabaseを確認する場合の手順です。今回のデプロイの前提ではありません。開発コンテナにはDockerデーモンを設定していません。
+以下はローカルSupabaseで署名検証を確認する場合の手順です。現在の[開発コンテナ設定](../../.devcontainer/devcontainer.json)にはDocker-in-Dockerを含めています。設定変更後はコンテナを再構築し、Dockerが利用できることを確認します。
 
 ```sh
 pnpm supabase start
@@ -68,7 +68,9 @@ pnpm supabase functions serve line-webhook --env-file supabase/functions/.env.lo
 bash tools/line/check-webhook.sh http://127.0.0.1:54321/functions/v1/line-webhook
 ```
 
-この空events試験はLINEへ返信しません。実LINEへの送信テストには架空トークンを使いません。終了後は`pnpm supabase stop`でローカルスタックを止めます。
+この空events試験はLINEへ返信しません。現在の[受信関数](../../supabase/functions/line-webhook/index.ts)は署名検証の前に[保存処理](../../supabase/functions/line-webhook/article_store.ts)の初期化も確認します。HTTP 500で `configuration_error` が返ったら、LINE用の2変数に加えて関数の実行環境の `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` の `default` が利用できるか確認します。キーの値は表示せず、共有環境の実値をローカルへコピーしません。
+
+実LINEへの送信テストには架空トークンを使いません。終了後は`pnpm supabase stop`でローカルスタックを止めます。
 
 ## 秘密情報を登録して公開する
 
@@ -76,10 +78,10 @@ bash tools/line/check-webhook.sh http://127.0.0.1:54321/functions/v1/line-webhoo
 
 登録するサーバー専用の変数と取得元を次に示します。登録先はいずれも対象Supabase DashboardのEdge Function Secretsです。
 
-| 変数 | LINE Developers Consoleの取得元 |
-| --- | --- |
-| `LINE_CHANNEL_SECRET` | 対象チャネルのBasic settings |
-| `LINE_CHANNEL_ACCESS_TOKEN` | 同チャネルのMessaging API設定 |
+| 変数                        | LINE Developers Consoleの取得元 |
+| --------------------------- | ------------------------------- |
+| `LINE_CHANNEL_SECRET`       | 対象チャネルのBasic settings    |
+| `LINE_CHANNEL_ACCESS_TOKEN` | 同チャネルのMessaging API設定   |
 
 既存の利用可能なトークンを優先します。新規発行が必要な非本番チャネルでは長期トークンを使えますが、有効期限がなく手動での失効・更新が必要です。既存トークンやシークレットを再発行すると連携に影響するため、確認なく再発行しません。
 

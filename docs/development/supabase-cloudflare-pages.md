@@ -48,13 +48,8 @@ Supabaseのスキーマ変更はDashboardで直接変更せず、`supabase/migra
    pnpm supabase link --project-ref <project-ref>
    ```
 
-2. マイグレーションをリモートへ適用します。
-
-   ```sh
-   pnpm supabase db push --remote
-   ```
-
-3. アプリを起動し、「Supabaseとの接続を確認できました。」と表示されることを確認します。
+2. 共有環境へ変更を適用する場合は、[反映前の確認と反映順](line-link.md#反映前の確認)に従い、対象のマイグレーションと接続先を照合します。利用者登録だけの場合はリンクまでで止めます。
+3. 登録した管理者でログインし、管理者画面の「接続確認」で接続結果を確認します。
 
 ローカルのSupabaseスタックを使う場合はDocker互換ランタイムを起動してから`pnpm supabase start`を実行します。マイグレーションを最初から検証するには`pnpm supabase db reset`を使います。
 
@@ -62,26 +57,26 @@ Supabaseのスキーマ変更はDashboardで直接変更せず、`supabase/migra
 
 Cloudflare DashboardでPagesプロジェクトを作成する際の設定を示します。
 
-| 項目 | 値 |
-| --- | --- |
-| Git repository | `tm-87-2026/atoyomin` |
-| Production branch | `main` |
-| Framework preset | React (Vite) |
-| Build command | `pnpm run build` |
-| Build output directory | `dist` |
+| 項目                   | 値                    |
+| ---------------------- | --------------------- |
+| Git repository         | `tm-87-2026/atoyomin` |
+| Production branch      | `main`                |
+| Framework preset       | React (Vite)          |
+| Build command          | `pnpm run build`      |
+| Build output directory | `dist`                |
 
 Cloudflare Workers & Pages GitHub Appのリポジトリアクセスは、`tm-87-2026/atoyomin`だけに限定します。
 
-PagesプロジェクトのEnvironment variablesで、ProductionとPreviewの両方に次を設定します。
+初期版ではPagesプロジェクトのProductionとPreviewに次の変数を設定しました。今回の開発用プレビューでは[開発環境の設定](line-link.md#反映前の確認)をPreviewにだけ適用します。
 
-| 変数 | 値 |
-| --- | --- |
-| `VITE_SUPABASE_URL` | Supabase Project URL |
+| 変数                            | 値                       |
+| ------------------------------- | ------------------------ |
+| `VITE_SUPABASE_URL`             | Supabase Project URL     |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase Publishable key |
 
 これらはViteによりブラウザ用のビルドへ埋め込まれます。Secret keyや`service_role` keyをPagesの環境変数に設定してはいけません。
 
-デプロイ後、PagesのURLを開き、接続確認メッセージが表示されることを確認します。
+反映後、プレビューのURLを開き、ログインと管理者画面での接続確認を試します。
 
 ## LINEを接続する
 
