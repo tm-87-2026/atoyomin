@@ -6,6 +6,7 @@ import {
   safeArticleUrl,
 } from "./articles/articles";
 import { fetchSampleArticles } from "./articles/sampleArticles";
+import { ArticleDetail } from "./articles/ArticleDetail";
 
 function App() {
   const [controller] = useState(() =>
@@ -14,6 +15,7 @@ function App() {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     void controller.load();
@@ -25,6 +27,16 @@ function App() {
     setPage(0);
   };
 
+  if (selectedId !== null) {
+    const article =
+      state.kind === "success"
+        ? state.articles.find((item) => item.id === selectedId)
+        : undefined;
+    return (
+      <ArticleDetail article={article} onBack={() => setSelectedId(null)} />
+    );
+  }
+
   return (
     <main>
       <section className="card" aria-labelledby="page-title">
@@ -35,18 +47,7 @@ function App() {
         <Text className="introduction">
           検証用の架空の記事を表示しています。
         </Text>
-        {state.kind === "loading" && (
-          <p role="status">記事を読み込んでいます。</p>
-        )}
-        {state.kind === "error" && (
-          <div role="alert">
-            <p>記事を取得できませんでした。もう一度お試しください。</p>
-            <Button onClick={() => void controller.load()}>再試行</Button>
-          </div>
-        )}
-        {state.kind === "success" && state.articles.length === 0 && (
-          <p role="status">記事はまだありません。</p>
-        )}
+        <ArticleStatus state={state} onRetry={() => void controller.load()} />
         {state.kind === "success" &&
           state.articles.length > 0 &&
           (() => {
@@ -78,7 +79,12 @@ function App() {
                         return (
                           <Table.Tr key={article.id}>
                             <Table.Td>
-                              {article.title || "タイトルなし"}
+                              <button
+                                className="article-title"
+                                onClick={() => setSelectedId(article.id)}
+                              >
+                                {article.title || "タイトルなし"}
+                              </button>
                             </Table.Td>
                             <Table.Td>
                               {new Intl.DateTimeFormat("ja-JP", {
@@ -130,3 +136,24 @@ function App() {
 }
 
 export default App;
+
+export function ArticleStatus({
+  state,
+  onRetry,
+}: {
+  state: import("./articles/articles").ArticleState;
+  onRetry: () => void;
+}) {
+  if (state.kind === "loading")
+    return <p role="status">記事を読み込んでいます。</p>;
+  if (state.kind === "error")
+    return (
+      <div role="alert">
+        <p>記事を取得できませんでした。もう一度お試しください。</p>
+        <Button onClick={onRetry}>再試行</Button>
+      </div>
+    );
+  return state.articles.length === 0 ? (
+    <p role="status">記事はまだありません。</p>
+  ) : null;
+}
