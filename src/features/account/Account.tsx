@@ -1,4 +1,5 @@
 import { Button, Code, Group, Stack, Text, Title } from "@mantine/core";
+import { useClipboard } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import type { Access } from "../../lib/access";
 import {
@@ -6,6 +7,7 @@ import {
   checkToken,
   continueLink,
   friendUrl,
+  linkMessage,
   unlinkMyAccount,
 } from "./link";
 import { forgetLink, linkIntent } from "./linkIntent";
@@ -13,6 +15,33 @@ import { forgetLink, linkIntent } from "./linkIntent";
 const friend = friendUrl(import.meta.env.VITE_LINE_FRIEND_URL);
 
 type Props = Access & { name: string; linkId: string | null };
+
+function LinkMessage({ code }: { code: string }) {
+  const { copy, copied, error } = useClipboard();
+  const message = linkMessage(code);
+  return (
+    <>
+      <Group gap="xs" wrap="nowrap">
+        <Code block miw={0}>
+          {message}
+        </Code>
+        <Button
+          variant="light"
+          style={{ flexShrink: 0 }}
+          aria-live="polite"
+          onClick={() => copy(message)}
+        >
+          {copied ? "コピー済み" : "コピー"}
+        </Button>
+      </Group>
+      {error && (
+        <Text role="alert">
+          コピーできませんでした。「連携」から番号の末尾までを選択して手動でコピーしてください。
+        </Text>
+      )}
+    </>
+  );
+}
 
 export function Account({
   client,
@@ -225,7 +254,7 @@ export function Account({
                   <Text>
                     次の1行を公式アカウントとの1対1トークに送ってください。番号や返信リンクは共有しないでください。
                   </Text>
-                  <Code block>連携 {attempt.code}</Code>
+                  <LinkMessage key={attempt.code} code={attempt.code} />
                   <Text>
                     有効期限は開始から10分間です。返信リンクを開き、この利用者として続けてください。
                   </Text>

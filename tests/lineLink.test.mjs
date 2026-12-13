@@ -7,6 +7,7 @@ import {
   friendUrl,
   unlinkMyAccount,
   beginLink,
+  linkMessage,
   checkToken,
   continueLink,
 } from "../src/features/account/link.ts";
@@ -116,4 +117,9 @@ test("同じアカウント画面のフラグメント遷移でも履歴から�
   assert.equal(browser.location.hash, "");
   assert.deepEqual(received, ["a+b", "c"]);
   stop();
+});
+
+test("表示とコピーに使うLINEの連携指示は半角スペースと開始番号を含む1行", () => {
+  const code = "0123456789abcdef".repeat(2);
+  assert.equal(linkMessage(code), "連携 0123456789abcdef0123456789abcdef");
 });

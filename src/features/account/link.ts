@@ -47,6 +47,10 @@ export function lineConfirmation(token: string, nonce: string) {
   return url;
 }
 
+export function linkMessage(code: string) {
+  return `連携 ${code}`;
+}
+
 export async function beginLink(client: Client, signal: AbortSignal) {
   const { data, error } = await client
     .rpc("start_line_link")
