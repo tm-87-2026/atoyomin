@@ -1,8 +1,8 @@
 # SupabaseとCloudflare Pagesのセットアップ
 
-Issue #47の最小アプリケーションを、ローカル環境、Supabase、Cloudflare Pagesで再現する手順です。
+Issue #47の最小アプリケーションを準備した時点の設定記録です。現在のアプリではログインが必要で、接続確認は管理者画面から行います。共有環境の更新には[認証・LINE紐付け・記事一覧の反映手順](line-link.md)を使ってください。
 
-## 構成
+## 初期版の構成
 
 ReactとViteでビルドした静的ファイルをCloudflare Pagesから配信します。ブラウザはSupabase Data APIへ直接接続し、`public.app_status`の接続確認用レコードだけを読み取ります。
 
@@ -60,7 +60,7 @@ Supabaseのスキーマ変更はDashboardで直接変更せず、`supabase/migra
 
 ## Cloudflare Pagesへデプロイする
 
-アプリを含む`main`ブランチをGitHubへpushしてから、Cloudflare DashboardでPagesプロジェクトを作成します。
+Cloudflare DashboardでPagesプロジェクトを作成する際の設定を示します。
 
 | 項目 | 値 |
 | --- | --- |
