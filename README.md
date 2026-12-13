@@ -73,6 +73,15 @@ pnpm build
 pnpm lint
 ```
 
+LINE連携の解除や通信障害時の表示を確認するには、別途Chromiumのブラウザテストを実行します。架空の認証・API応答を使うため、Supabaseの設定やメール受信は不要です。初回とPlaywrightの更新後は、対応するChromiumを準備してください。
+
+```sh
+pnpm exec playwright install --only-shell chromium
+pnpm test:browser
+```
+
+Linuxで共有ライブラリが不足する場合は、OSのパッケージを追加できる環境で `pnpm exec playwright install-deps chromium` を実行します。
+
 Prettierは、VS Codeで保存すると整形されます。変更を確認するときは次を実行します。整形が必要な場合は`pnpm format`を実行します。
 
 ```sh
