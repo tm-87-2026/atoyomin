@@ -24,8 +24,15 @@ test("架空データは21件以上で同日時とタイトルなしを含む", 
   assert.ok(
     new Set(articles.map((item) => item.createdAt)).size < articles.length,
   );
+  assert.equal(articles.find((item) => item.id === "sample-02").url, "");
+  assert.equal(
+    articles.find((item) => item.id === "sample-03").url,
+    "javascript:alert(1)",
+  );
   assert.ok(
-    articles.every((item) => new URL(item.url).hostname === "example.com"),
+    articles
+      .filter((item) => !["sample-02", "sample-03"].includes(item.id))
+      .every((item) => new URL(item.url).hostname === "example.com"),
   );
   assert.equal(articles.length, sampleArticles.length);
 });
