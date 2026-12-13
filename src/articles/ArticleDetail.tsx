@@ -26,7 +26,7 @@ export function ArticleDetail({
   }, [article, controller]);
   if (!article)
     return (
-      <main>
+      <main className="detail-main">
         <section className="card">
           <p>記事が見つかりません。</p>
           <Button onClick={onBack}>記事一覧に戻る</Button>
@@ -35,7 +35,7 @@ export function ArticleDetail({
     );
   const fields = detailFields(article);
   return (
-    <main>
+    <main className="detail-main">
       <section className="card detail-card">
         <div className="detail-top">
           <Title order={1}>{fields.title}</Title>

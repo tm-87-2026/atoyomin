@@ -58,6 +58,9 @@ main {
   text-align: left;
   cursor: pointer;
 }
+.detail-main {
+  overflow-x: auto;
+}
 .detail-card {
   min-width: 480px;
   max-width: 980px;
