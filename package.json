@@ -13,6 +13,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc -b",
     "preview": "vite preview",
+    "user:create": "node --experimental-strip-types tools/createUser.ts",
     "supabase": "supabase"
   },
   "dependencies": {
