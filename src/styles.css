@@ -22,13 +22,11 @@ main {
   border: 1px solid #cbd9d2;
   border-radius: 16px;
   background: white;
+  overflow-wrap: anywhere;
 }
 .eyebrow {
   color: #14735c;
   font-weight: 700;
-}
-.introduction {
-  margin: 12px 0 24px;
 }
 .table-container {
   margin-top: 16px;
@@ -37,14 +35,67 @@ main {
   overflow-wrap: anywhere;
 }
 
-.sort-button {
+.member {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid #dce7df;
+}
+
+.card h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+
+.card h2 {
+  font-size: 1.25rem;
+}
+
+.card a {
+  color: #166244;
+}
+
+.card .mantine-Code-root {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.card .mantine-Button-root {
   max-width: 100%;
-  height: auto;
   min-height: var(--button-height);
+  height: auto;
   padding-block: 0.5rem;
 }
 
-.sort-button .mantine-Button-label {
+.card .mantine-Button-label {
   white-space: normal;
   line-height: 1.4;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-bottom: 1px solid #dce7df;
+}
+
+.page-header nav {
+  flex-basis: 100%;
+}
+
+.page-header nav button {
+  padding-block: 0.625rem;
+  color: #475569;
+  font-size: 0.9375rem;
+  border-bottom: 2px solid transparent;
+}
+
+.page-header nav button:hover,
+.page-header nav button[aria-current] {
+  color: #166244;
+  border-color: currentColor;
+}
+
+.page-header nav button[aria-current] {
+  font-weight: 700;
 }

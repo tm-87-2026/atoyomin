@@ -1,69 +1,106 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createArticleController,
-  getPage,
+  loadArticles,
   safeArticleUrl,
-} from "../src/articles/articles.ts";
-import {
-  sampleArticles,
-  fetchSampleArticles,
-} from "../src/articles/sampleArticles.ts";
+} from "../src/features/articles/articles.ts";
+import { sampleArticles } from "./fixtures/sampleArticles.ts";
+import { createResource } from "../src/lib/resource.ts";
 
-const article = (id, createdAt, title = id, url = "https://example.com") => ({
-  id,
-  createdAt,
-  title,
-  url,
+const rows = sampleArticles.map((item) => ({
+  id: item.id,
+  created_at: item.createdAt,
+  title: item.title,
+  url: item.url,
+}));
+const signal = new AbortController().signal;
+function response(data, error = null) {
+  return {
+    rpc() {
+      return { abortSignal: async () => ({ data, error }) };
+    },
+  };
+}
+
+test("1ページだけを要求し、日付順と同日時の順序はDBの返却結果を保つ", async () => {
+  const calls = [];
+  const client = {
+    rpc(name, args) {
+      calls.push([name, args]);
+      const source = args.p_ascending ? rows : [...rows].reverse();
+      const start = (args.p_page - 1) * 20;
+      return {
+        abortSignal: async () => ({
+          data: { total: 23, items: source.slice(start, start + 20) },
+        }),
+      };
+    },
+  };
+  const first = await loadArticles(client, signal, 1, false);
+  assert.equal(first.items.length, 20);
+  assert.equal(first.total, 23);
+  assert.equal(first.items[0].id, rows[22].id);
+  const last = await loadArticles(client, signal, 2, false);
+  assert.equal(last.items.length, 3);
+  assert.equal(last.items[2].title, null);
+  const ordered = await loadArticles(client, signal, 1, true);
+  assert.equal(ordered.items[0].createdAt, ordered.items[1].createdAt);
+  assert.deepEqual(
+    ordered.items.map((item) => item.id),
+    rows.slice(0, 20).map((item) => item.id),
+  );
+  assert.deepEqual(calls, [
+    ["list_my_articles", { p_page: 1, p_ascending: false }],
+    ["list_my_articles", { p_page: 2, p_ascending: false }],
+    ["list_my_articles", { p_page: 1, p_ascending: true }],
+  ]);
 });
 
-test("架空データは21件以上で同日時とタイトルなしを含む", async () => {
-  const articles = await fetchSampleArticles();
-  assert.ok(articles.length >= 21);
-  assert.ok(articles.some((item) => !item.title));
-  assert.ok(
-    new Set(articles.map((item) => item.createdAt)).size < articles.length,
+test("空の結果と取得失敗、件数不整合、日時や型の異常を区別する", async () => {
+  const empty = { total: 0, items: [] };
+  assert.deepEqual(
+    await loadArticles(response(empty), signal, 1, false),
+    empty,
   );
-  assert.ok(
-    articles.every((item) => new URL(item.url).hostname === "example.com"),
-  );
-  assert.equal(articles.length, sampleArticles.length);
+  await assert.rejects(loadArticles(response(empty, {}), signal, 1, false));
+  for (const data of [
+    null,
+    {},
+    { total: 1, items: [] },
+    { total: 23, items: rows },
+    { total: 1, items: [{ ...rows[0], created_at: "bad" }] },
+    { total: 1, items: [{ ...rows[0], title: 3 }] },
+  ]) {
+    await assert.rejects(loadArticles(response(data), signal, 1, false));
+  }
 });
 
-test("日時で昇降順に並べ同日時はID昇順、20件ずつ移動する", () => {
-  const data = Array.from({ length: 22 }, (_, index) =>
-    article(
-      String(index).padStart(2, "0"),
-      `2026-01-${String(Math.floor(index / 2) + 1).padStart(2, "0")}T00:00:00Z`,
-    ),
+test("読み込み中、失敗、再試行、画面離脱後の遅い応答の破棄", async () => {
+  const pending = [];
+  const view = new AbortController();
+  const resource = createResource(
+    view.signal,
+    async () => true,
+    () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
   );
-  const desc = getPage(data, "desc", 0);
-  assert.equal(desc.items.length, 20);
-  assert.equal(desc.total, 22);
-  assert.deepEqual(
-    desc.items.slice(0, 2).map((item) => item.id),
-    ["20", "21"],
+  const notifications = [];
+  const unsubscribe = resource.subscribe(() =>
+    notifications.push(resource.getState().kind),
   );
-  assert.deepEqual(
-    getPage(data, "desc", 1).items.map((item) => item.id),
-    ["00", "01"],
-  );
-  assert.deepEqual(
-    getPage(data, "asc", 0)
-      .items.slice(0, 2)
-      .map((item) => item.id),
-    ["00", "01"],
-  );
-});
-
-test("並べ替えても入力配列の順序を変えない", () => {
-  const data = [
-    article("new", "2026-01-02T00:00:00Z"),
-    article("old", "2026-01-01T00:00:00Z"),
-  ];
-  const original = [...data];
-  assert.deepEqual(getPage(data, "asc", 0).items, [data[1], data[0]]);
-  assert.deepEqual(data, original);
+  const first = resource.load();
+  pending[0].reject(Error());
+  await first;
+  const second = resource.load();
+  pending[1].resolve(rows);
+  await second;
+  assert.deepEqual(notifications, ["loading", "error", "loading", "success"]);
+  unsubscribe();
+  const late = resource.load();
+  view.abort();
+  pending[2].resolve(rows);
+  await late;
+  assert.notEqual(resource.getState().kind, "success");
+  assert.equal(notifications.length, 4);
 });
 
 test("安全なhttp URLのみリンクにする", () => {
@@ -78,68 +115,4 @@ test("安全なhttp URLのみリンクにする", () => {
     assert.equal(safeArticleUrl(url), undefined);
   for (const url of ["http://example.com/a", "https://example.com"])
     assert.equal(safeArticleUrl(url), url);
-});
-
-test("購読者に取得中と非空の取得結果を通知し、解除後は通知しない", async () => {
-  let resolve;
-  const controller = createArticleController(
-    () => new Promise((done) => (resolve = done)),
-  );
-  const states = [];
-  const unsubscribe = controller.subscribe(() =>
-    states.push(controller.getState()),
-  );
-  const loading = controller.load();
-  const articles = [article("saved", "2026-01-01T00:00:00Z")];
-  resolve(articles);
-  await loading;
-  assert.deepEqual(states, [
-    { kind: "loading" },
-    { kind: "success", articles },
-  ]);
-  unsubscribe();
-  const next = controller.load();
-  resolve([]);
-  await next;
-  assert.equal(states.length, 2);
-});
-
-test("キャンセル直後に古い応答が届いても状態を更新しない", async () => {
-  let resolve;
-  const controller = createArticleController(
-    () => new Promise((done) => (resolve = done)),
-  );
-  const states = [];
-  controller.subscribe(() => states.push(controller.getState()));
-  const loading = controller.load();
-  controller.cancel();
-  resolve([article("old", "2026-01-01T00:00:00Z")]);
-  await loading;
-  assert.deepEqual(controller.getState(), { kind: "loading" });
-  assert.deepEqual(states, [{ kind: "loading" }]);
-});
-
-test("取得中、空、失敗、再試行と古い応答を区別する", async () => {
-  const pending = [];
-  const controller = createArticleController(
-    () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
-  );
-  const first = controller.load();
-  assert.equal(controller.getState().kind, "loading");
-  const duplicate = controller.load();
-  assert.equal(pending.length, 1);
-  await duplicate;
-  controller.cancel();
-  const second = controller.load();
-  pending[1].reject(new Error("詳細を表示しない"));
-  await second;
-  assert.equal(controller.getState().kind, "error");
-  pending[0].resolve([article("old", "2026-01-01T00:00:00Z")]);
-  await first;
-  assert.equal(controller.getState().kind, "error");
-  const retry = controller.load();
-  assert.equal(controller.getState().kind, "loading");
-  pending[2].resolve([]);
-  await retry;
-  assert.deepEqual(controller.getState(), { kind: "success", articles: [] });
 });
