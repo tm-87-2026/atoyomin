@@ -1,3 +1,4 @@
+import { type LinkStore, replyWithLink } from './line_link.ts'
 import { replyToMessage } from './reply.ts'
 import type { ReplyResult } from './reply.ts'
 import { extractArticleUrls, fetchTitle } from './article.ts'
@@ -9,6 +10,7 @@ export interface WebhookConfig {
 }
 
 export interface WebhookDependencies {
+  linkStore?: LinkStore | null
   articleStore?: ArticleStore | null
   getTitle?: (url: string) => Promise<string | null>
 }
@@ -80,8 +82,41 @@ export function createWebhook(
     const results: boolean[] = []
     const seenEventIds = new Set<string>()
     for (const event of payload.events) {
+      if (!isRecord(event)) continue
+      const id = event.webhookEventId
+      if (typeof id === 'string' && id) {
+        if (seenEventIds.has(id)) continue
+      }
+      if (event.type === 'accountLink') {
+        if (
+          !dependencies.linkStore || typeof id !== 'string' || !id ||
+          !isRecord(event.link)
+        ) continue
+        const { nonce, result } = event.link
+        const sender = isRecord(event.source) && event.source.type === 'user' &&
+            typeof event.source.userId === 'string'
+          ? event.source.userId
+          : null
+        if (
+          typeof nonce !== 'string' || !nonce ||
+          (result !== 'ok' && result !== 'failed') ||
+          (result === 'ok' && !sender)
+        ) continue
+        try {
+          seenEventIds.add(id)
+          await dependencies.linkStore.finish(
+            id,
+            sender,
+            nonce,
+            result === 'ok',
+          )
+        } catch {
+          results.push(false)
+        }
+        continue
+      }
       if (
-        !isRecord(event) || event.type !== 'message' ||
+        event.type !== 'message' ||
         !isRecord(event.source) || event.source.type !== 'user' ||
         typeof event.source.userId !== 'string' ||
         event.source.userId.length === 0 ||
@@ -93,12 +128,40 @@ export function createWebhook(
         continue
       }
 
-      if (typeof event.webhookEventId === 'string') {
-        if (seenEventIds.has(event.webhookEventId)) {
-          results.push(true)
-          continue
+      if (typeof id === 'string' && id) seenEventIds.add(id)
+      const code = /^連携\s+([0-9a-f]{32})$/.exec(event.message.text.trim())
+        ?.[1]
+      if (code && typeof id === 'string' && id && dependencies.linkStore) {
+        try {
+          results.push(
+            await replyWithLink(
+              dependencies.linkStore,
+              fetcher,
+              accessToken,
+              event.replyToken,
+              id,
+              event.source.userId,
+              code,
+            ),
+          )
+        } catch {
+          results.push(false)
         }
-        seenEventIds.add(event.webhookEventId)
+        continue
+      }
+      // 連携用リンクを誤って送り返しても保存やタイトル取得をしない。
+      if (event.message.text.includes('#linkToken=')) {
+        results.push(
+          replySucceeded(
+            await replyToMessage(
+              event.replyToken,
+              accessToken,
+              fetcher,
+              '連携リンクは送信せず、ご本人が開いてください。',
+            ),
+          ),
+        )
+        continue
       }
 
       const urls = extractArticleUrls(event.message.text)
@@ -169,12 +232,18 @@ export function createWebhook(
           continue
         }
         const title = await (dependencies.getTitle ?? fetchTitle)(urls[0])
+        const timestamp = event.timestamp
+        const eventAt =
+          typeof timestamp === 'number' && Number.isSafeInteger(timestamp) &&
+            timestamp > 0 && timestamp <= 8640000000000000
+            ? new Date(timestamp).toISOString()
+            : null
         saved = await dependencies.articleStore.save({
           url: urls[0],
           title,
           line_user_id: event.source.userId,
           webhook_event_id: event.webhookEventId,
-        })
+        }, eventAt)
       } catch {
         console.error('article_save_failed')
         results.push(

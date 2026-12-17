@@ -12,14 +12,18 @@ test("詳細コンポーネントは欠損と不正URLを画面に表示する",
   });
   try {
     const { ArticleDetail } = await server.ssrLoadModule(
-      "/src/articles/ArticleDetail.tsx",
+      "/src/features/articles/ArticleDetail.tsx",
     );
     const render = (article) =>
       renderToStaticMarkup(
         React.createElement(
           MantineProvider,
           null,
-          React.createElement(ArticleDetail, { article, onBack() {} }),
+          React.createElement(ArticleDetail, {
+            article,
+            onBack() {},
+            loadMemos: async () => [],
+          }),
         ),
       );
     const missing = render({
@@ -68,9 +72,11 @@ test("一覧とメモの取得状態を表示する", async () => {
     appType: "custom",
   });
   try {
-    const { ArticleStatus } = await server.ssrLoadModule("/src/App.tsx");
+    const { ArticleStatus } = await server.ssrLoadModule(
+      "/src/features/articles/Articles.tsx",
+    );
     const { MemoStatus } = await server.ssrLoadModule(
-      "/src/articles/ArticleDetail.tsx",
+      "/src/features/articles/ArticleDetail.tsx",
     );
     const render = (Component, state) =>
       renderToStaticMarkup(
@@ -86,7 +92,10 @@ test("一覧とメモの取得状態を表示する", async () => {
         [
           [{ kind: "loading" }, /記事を読み込んでいます/],
           [{ kind: "error" }, /記事を取得できませんでした/],
-          [{ kind: "success", articles: [] }, /記事はまだありません/],
+          [
+            { kind: "success", data: { items: [], total: 0 } },
+            /記事はまだありません/,
+          ],
         ],
       ],
       [

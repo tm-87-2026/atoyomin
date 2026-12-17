@@ -1,159 +1,150 @@
-import { Button, Group, Table, Text, Title } from "@mantine/core";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Articles } from "./features/articles/Articles";
+import { Admin, Connection } from "./features/admin/Admin";
+import { Account } from "./features/account/Account";
+import { linkIntent } from "./features/account/linkIntent";
 import {
-  createArticleController,
-  getPage,
-  safeArticleUrl,
-} from "./articles/articles";
-import { fetchSampleArticles } from "./articles/sampleArticles";
-import { ArticleDetail } from "./articles/ArticleDetail";
+  Button,
+  Group,
+  Stack,
+  Text,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { useSyncExternalStore } from "react";
+import { pageMenu } from "./app/menu";
+import { startNavigation, type Navigation } from "./app/navigation";
+import { Login } from "./features/auth/Login";
+import { supabase, type Client } from "./lib/supabase";
+
+const navigation = supabase && startNavigation(supabase);
+
+function Content({ client, nav }: { client: Client; nav: Navigation }) {
+  const view = useSyncExternalStore(nav.subscribe, nav.getState);
+  switch (view.kind) {
+    case "checking":
+      return <p role="status">ログイン状態を確認しています。</p>;
+    case "login":
+      return <Login client={client} expired={view.expired} />;
+    case "loggingOut":
+      return <p role="status">ログアウトしています。</p>;
+    case "logoutFailed":
+      return (
+        <Stack>
+          <Text role="alert">
+            サーバーでのログアウトを確認できませんでした。
+            {view.retry
+              ? "もう一度お試しください。"
+              : "タブを閉じ、管理者にご相談ください。"}
+          </Text>
+          {view.retry && (
+            <Button onClick={() => void nav.logout()}>
+              ログアウトを再試行
+            </Button>
+          )}
+        </Stack>
+      );
+    case "error":
+      return (
+        <Stack>
+          <Text role="alert">
+            利用者情報を確認できません。接続を確認して再試行し、解決しなければ管理者にご相談ください。
+          </Text>
+          <Button onClick={nav.restore}>再試行</Button>
+          <Button variant="light" onClick={() => void nav.logout()}>
+            ログアウト
+          </Button>
+        </Stack>
+      );
+    case "ready": {
+      const { switchTo, pages } = pageMenu(view.path, view.account.admin);
+      const access = {
+        client,
+        signal: view.signal,
+        verify: () => nav.check(view),
+        refresh: nav.restore,
+      };
+      return (
+        <Stack key={view.revision}>
+          <header className="page-header">
+            {switchTo && (
+              <Button
+                variant="light"
+                px="sm"
+                onClick={() => nav.move(switchTo.path)}
+              >
+                {switchTo.label}
+              </Button>
+            )}
+            <Button
+              variant="default"
+              ml="auto"
+              px="sm"
+              onClick={() => void nav.logout()}
+            >
+              ログアウト
+            </Button>
+            <Group component="nav" aria-label="ページ移動" gap="lg">
+              {pages.map((page) => (
+                <UnstyledButton
+                  key={page.path}
+                  aria-current={view.path === page.path ? "page" : undefined}
+                  onClick={() => nav.move(page.path)}
+                >
+                  {page.label}
+                </UnstyledButton>
+              ))}
+            </Group>
+          </header>
+          {view.path === "/admin/links" ? (
+            <Admin access={access} />
+          ) : view.path === "/admin/status" ? (
+            <Connection access={access} />
+          ) : view.path === "/account" ? (
+            <Account
+              {...access}
+              name={view.account.name}
+              linkId={view.account.linkId}
+            />
+          ) : (
+            <>
+              {!view.account.linkId && <Title order={1}>記事一覧</Title>}
+              {view.account.linkId ? (
+                <Articles access={access} />
+              ) : (
+                <>
+                  <Text>
+                    {linkIntent.token
+                      ? "LINEの案内が届いています。開始したアカウントで続けてください。"
+                      : "LINEとの紐付けが必要です。紐付け後に保存した記事をここで読めます。"}
+                  </Text>
+                  <Button onClick={() => nav.move("/account")}>
+                    {linkIntent.token
+                      ? "アカウントでLINEの紐付けを続ける"
+                      : "アカウントでLINEを紐付ける"}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </Stack>
+      );
+    }
+  }
+}
 
 function App() {
-  const [controller] = useState(() =>
-    createArticleController(fetchSampleArticles),
-  );
-  const state = useSyncExternalStore(controller.subscribe, controller.getState);
-  const [order, setOrder] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  useEffect(() => {
-    void controller.load();
-    return controller.cancel;
-  }, [controller]);
-
-  const changeOrder = () => {
-    setOrder((current) => (current === "desc" ? "asc" : "desc"));
-    setPage(0);
-  };
-
-  if (selectedId !== null) {
-    const article =
-      state.kind === "success"
-        ? state.articles.find((item) => item.id === selectedId)
-        : undefined;
-    return (
-      <ArticleDetail article={article} onBack={() => setSelectedId(null)} />
-    );
-  }
-
   return (
     <main>
-      <section className="card" aria-labelledby="page-title">
+      <section className="card">
         <Text className="eyebrow">atoyomin</Text>
-        <Title id="page-title" order={1}>
-          記事一覧
-        </Title>
-        <Text className="introduction">
-          検証用の架空の記事を表示しています。
-        </Text>
-        <ArticleStatus state={state} onRetry={() => void controller.load()} />
-        {state.kind === "success" &&
-          state.articles.length > 0 &&
-          (() => {
-            const { items, total } = getPage(state.articles, order, page);
-            return (
-              <>
-                <Button
-                  className="sort-button"
-                  variant="light"
-                  onClick={changeOrder}
-                >
-                  保存日: {order === "desc" ? "新しい順" : "古い順"}（切り替え）
-                </Button>
-                <Table.ScrollContainer
-                  minWidth={600}
-                  className="table-container"
-                >
-                  <Table striped highlightOnHover>
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th scope="col">タイトル</Table.Th>
-                        <Table.Th scope="col">保存日付</Table.Th>
-                        <Table.Th scope="col">URL</Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {items.map((article) => {
-                        const url = safeArticleUrl(article.url);
-                        return (
-                          <Table.Tr key={article.id}>
-                            <Table.Td>
-                              <button
-                                className="article-title"
-                                onClick={() => setSelectedId(article.id)}
-                              >
-                                {article.title || "タイトルなし"}
-                              </button>
-                            </Table.Td>
-                            <Table.Td>
-                              {new Intl.DateTimeFormat("ja-JP", {
-                                dateStyle: "medium",
-                                timeStyle: "short",
-                              }).format(new Date(article.createdAt))}
-                            </Table.Td>
-                            <Table.Td className="article-url">
-                              {url ? (
-                                <a href={url}>{article.url}</a>
-                              ) : (
-                                article.url
-                              )}
-                            </Table.Td>
-                          </Table.Tr>
-                        );
-                      })}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-                <Group justify="space-between" mt="md">
-                  <Text role="status">
-                    全{total}件中 {page * 20 + 1}–
-                    {Math.min((page + 1) * 20, total)}件
-                  </Text>
-                  <Group>
-                    <Button
-                      variant="default"
-                      disabled={page === 0}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      前へ
-                    </Button>
-                    <Button
-                      variant="default"
-                      disabled={(page + 1) * 20 >= total}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      次へ
-                    </Button>
-                  </Group>
-                </Group>
-              </>
-            );
-          })()}
+        {navigation && supabase ? (
+          <Content client={supabase} nav={navigation} />
+        ) : (
+          <Login client={null} expired={false} />
+        )}
       </section>
     </main>
   );
 }
 
 export default App;
-
-export function ArticleStatus({
-  state,
-  onRetry,
-}: {
-  state: import("./articles/articles").ArticleState;
-  onRetry: () => void;
-}) {
-  if (state.kind === "loading")
-    return <p role="status">記事を読み込んでいます。</p>;
-  if (state.kind === "error")
-    return (
-      <div role="alert">
-        <p>記事を取得できませんでした。もう一度お試しください。</p>
-        <Button onClick={onRetry}>再試行</Button>
-      </div>
-    );
-  return state.articles.length === 0 ? (
-    <p role="status">記事はまだありません。</p>
-  ) : null;
-}

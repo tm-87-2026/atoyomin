@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detailFields, createMemoController } from "../src/articles/detail.ts";
-import { fetchSampleMemos } from "../src/articles/sampleMemos.ts";
+import {
+  detailFields,
+  createMemoController,
+} from "../src/features/articles/detail.ts";
+import { fetchSampleMemos } from "./fixtures/sampleMemos.ts";
 
 test("詳細の欠損値と安全な URL を扱う", () => {
   assert.deepEqual(

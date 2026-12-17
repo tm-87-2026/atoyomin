@@ -12,5 +12,5 @@ Deno.serve(createWebhook(
     channelAccessToken: Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN'),
   },
   fetch,
-  { articleStore },
+  { articleStore, linkStore: articleStore },
 ))

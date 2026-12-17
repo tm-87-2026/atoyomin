@@ -1,6 +1,6 @@
 # LINEの受信・確認返信を準備する
 
-記事保存の実装に先立ち、LINE公式アカウントとの接続を確認する手順です。`line-webhook`は署名検証後、1対1トークのテキストに「メッセージを受信しました。接続確認用の返信です。記事は保存していません。」と返信します。アプリへのログインは不要です。
+開発用のLINE公式アカウントと受信関数を接続するための、初期設定と検証の記録です。固定返信の記述は初期版の動作です。現在の受信処理は署名を検証し、1対1トークからの記事保存と本人の紐付けを扱います。更新の順序と実機確認は[現在の運用手順](line-link.md)に従ってください。
 
 2026-11-18、非本番Supabaseへのデプロイ、Webhook切替、LINE Verify成功、1対1トークの固定確認返信到達をユーザーが確認しました。公開URLへの署名なし・架空署名のPOSTはいずれも401でした。正常署名の公開受信はLINE Verify成功を根拠とし、下記の独自補助スクリプトへ実シークレットを入力する試験は未実施です。再配信オフと、LINE秘密情報をSupabase Secretsだけに登録したこともユーザーが確認済みです。旧設定の控えなどの検証の限界と、確認担当ごとの根拠は[TODO](../env-58/todo.md#公開環境の確認結果2026-11-18)を参照してください。以下は再現用の手順です。
 
@@ -31,7 +31,7 @@
 
 ## ローカルで検証する
 
-Denoは開発コンテナに含まれません。[インストール手順](https://docs.deno.com/runtime/getting_started/installation/)を参照してDeno 2.5.6を別途用意し、`deno --version`で確認します。関数と補助スクリプトはDenoでチェックし、ブラウザ向けESLintの範囲から分離しています。外部パッケージやLINE SDKは使いません。
+[開発コンテナ](../../.devcontainer/Dockerfile)にはDeno 2.5.6を含めています。`deno --version`で確認します。関数と補助スクリプトはDenoでチェックし、ブラウザ向けESLintの範囲から分離しています。外部パッケージやLINE SDKは使いません。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -48,7 +48,7 @@ pnpm build
 
 今回はローカルDocker環境の整備が難航したため、2026-11-18の合意により、ローカルSupabase起動・HTTP経路は未実施として記録します。上記チェック後、設定前条件を満たして開発用Supabaseへデプロイし、公開URLの署名試験・Verify・実LINE受信返信を直接確認します。Docker互換性の成功は主張しません。
 
-以下はDockerを利用できる別環境でローカルSupabaseを確認する場合の手順です。今回のデプロイの前提ではありません。開発コンテナにはDockerデーモンを設定していません。
+以下はローカルSupabaseで署名検証を確認する場合の手順です。現在の[開発コンテナ設定](../../.devcontainer/devcontainer.json)にはDocker-in-Dockerを含めています。設定変更後はコンテナを再構築し、Dockerが利用できることを確認します。
 
 ```sh
 pnpm supabase start
@@ -68,7 +68,9 @@ pnpm supabase functions serve line-webhook --env-file supabase/functions/.env.lo
 bash tools/line/check-webhook.sh http://127.0.0.1:54321/functions/v1/line-webhook
 ```
 
-この空events試験はLINEへ返信しません。実LINEへの送信テストには架空トークンを使いません。終了後は`pnpm supabase stop`でローカルスタックを止めます。
+この空events試験はLINEへ返信しません。現在の[受信関数](../../supabase/functions/line-webhook/index.ts)は署名検証の前に[保存処理](../../supabase/functions/line-webhook/article_store.ts)の初期化も確認します。HTTP 500で `configuration_error` が返ったら、LINE用の2変数に加えて関数の実行環境の `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` の `default` が利用できるか確認します。キーの値は表示せず、共有環境の実値をローカルへコピーしません。
+
+実LINEへの送信テストには架空トークンを使いません。終了後は`pnpm supabase stop`でローカルスタックを止めます。
 
 ## 秘密情報を登録して公開する
 
@@ -76,10 +78,10 @@ bash tools/line/check-webhook.sh http://127.0.0.1:54321/functions/v1/line-webhoo
 
 登録するサーバー専用の変数と取得元を次に示します。登録先はいずれも対象Supabase DashboardのEdge Function Secretsです。
 
-| 変数 | LINE Developers Consoleの取得元 |
-| --- | --- |
-| `LINE_CHANNEL_SECRET` | 対象チャネルのBasic settings |
-| `LINE_CHANNEL_ACCESS_TOKEN` | 同チャネルのMessaging API設定 |
+| 変数                        | LINE Developers Consoleの取得元 |
+| --------------------------- | ------------------------------- |
+| `LINE_CHANNEL_SECRET`       | 対象チャネルのBasic settings    |
+| `LINE_CHANNEL_ACCESS_TOKEN` | 同チャネルのMessaging API設定   |
 
 既存の利用可能なトークンを優先します。新規発行が必要な非本番チャネルでは長期トークンを使えますが、有効期限がなく手動での失効・更新が必要です。既存トークンやシークレットを再発行すると連携に影響するため、確認なく再発行しません。
 
@@ -148,7 +150,7 @@ bash tools/line/check-webhook.sh https://<project-ref>.supabase.co/functions/v1/
 
 別プロジェクトへの再配置とは別に、Supabaseにはプロジェクト自体を別の組織へ移す機能があります。General settingsから開始しますが、移管元・移管先の権限、既存連携、プランと課金への影響などを[公式のProject Transfers](https://supabase.com/docs/guides/platform/project-transfer)で確認し、方式を決めてから実施します。今回この方法は採用・実施しておらず、移管条件や費用は確定していません。
 
-## 後続へ引き継ぐ範囲
+## 初期版の時点で後続へ引き継いだ範囲
 
 - [#20](https://github.com/tm-87-2026/atoyomin/issues/20): アプリユーザーとLINEアカウントの紐付け、認証・認可、期限指定トークンの発行・更新運用。LINE署名は通知元の確認であり、アプリユーザー本人を保証しません。
 - [#8](https://github.com/tm-87-2026/atoyomin/issues/8): ブラウザ・SNSからLINEへの共有操作。

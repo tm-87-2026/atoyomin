@@ -5,38 +5,29 @@ import {
   detailFields,
   type DetailArticle,
 } from "./detail";
-import { fetchSampleMemos } from "./sampleMemos";
 
 export function ArticleDetail({
   article,
   onBack,
+  loadMemos,
 }: {
   article?: DetailArticle;
+  loadMemos?: (id: string) => Promise<string[]>;
   onBack: () => void;
 }) {
-  const [controller] = useState(() => createMemoController(fetchSampleMemos));
-  const state = useSyncExternalStore(
-    controller.subscribe,
-    controller.getState,
-    controller.getState,
-  );
-  useEffect(() => {
-    if (article) void controller.load(article.id);
-    return controller.cancel;
-  }, [article, controller]);
   if (!article)
     return (
-      <main className="detail-main">
-        <section className="card">
+      <div className="detail-main">
+        <section>
           <p>記事が見つかりません。</p>
           <Button onClick={onBack}>記事一覧に戻る</Button>
         </section>
-      </main>
+      </div>
     );
   const fields = detailFields(article);
   return (
-    <main className="detail-main">
-      <section className="card detail-card">
+    <div className="detail-main">
+      <section className="detail-card">
         <div className="detail-top">
           <Title order={1}>{fields.title}</Title>
           <Group gap="xs" className="detail-actions">
@@ -123,10 +114,11 @@ export function ArticleDetail({
         </section>
         <section className="memo-panel" aria-labelledby="memo-heading">
           <h2 id="memo-heading">メモ</h2>
-          <MemoStatus
-            state={state}
-            onRetry={() => void controller.load(article.id)}
-          />
+          {loadMemos ? (
+            <Memos key={article.id} id={article.id} loadMemos={loadMemos} />
+          ) : (
+            <p>メモの表示は準備中です。</p>
+          )}
         </section>
         <div className="detail-footer">
           <Button variant="subtle" onClick={onBack}>
@@ -134,7 +126,7 @@ export function ArticleDetail({
           </Button>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -159,4 +151,24 @@ export function MemoStatus({
   ) : (
     <p>メモがありません。</p>
   );
+}
+
+function Memos({
+  id,
+  loadMemos,
+}: {
+  id: string;
+  loadMemos: (id: string) => Promise<string[]>;
+}) {
+  const [controller] = useState(() => createMemoController(loadMemos));
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getState,
+    controller.getState,
+  );
+  useEffect(() => {
+    void controller.load(id);
+    return controller.cancel;
+  }, [id, controller]);
+  return <MemoStatus state={state} onRetry={() => void controller.load(id)} />;
 }
