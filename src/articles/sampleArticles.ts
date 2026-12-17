@@ -8,7 +8,12 @@ export const sampleArticles: Article[] = Array.from(
     createdAt: new Date(
       Date.UTC(2026, 0, Math.floor(index / 2) + 1),
     ).toISOString(),
-    url: `https://example.com/articles/${index + 1}`,
+    url:
+      index === 1
+        ? ""
+        : index === 2
+          ? "javascript:alert(1)"
+          : `https://example.com/articles/${index + 1}`,
   }),
 );
 
