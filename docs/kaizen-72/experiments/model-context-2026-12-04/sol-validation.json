@@ -1,0 +1,21 @@
+{
+  "status": "valid",
+  "checks": [
+    "integration.json JSON syntax",
+    "required top-level keys",
+    "input_episode_ids equals Luna episode_id set",
+    "index episode_id set",
+    "candidate structure and references"
+  ],
+  "input_episode_ids": [
+    "ep-0001",
+    "ep-0002",
+    "ep-0003"
+  ],
+  "luna_episode_ids": [
+    "ep-0001",
+    "ep-0002",
+    "ep-0003"
+  ],
+  "errors": []
+}
