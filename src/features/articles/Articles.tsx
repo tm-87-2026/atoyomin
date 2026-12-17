@@ -1,4 +1,5 @@
-import { Button, Group, Stack, Table, Text } from "@mantine/core";
+import { ArticleDetail } from "./ArticleDetail";
+import { Button, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { Component, type ReactNode, useState } from "react";
 import type { Access } from "../../lib/access";
 import { useResource } from "../../lib/useResource";
@@ -41,6 +42,44 @@ function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
   const { state, retry } = useResource(access, (signal) =>
     loadArticles(access.client, signal, page, ascending),
   );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  if (state.kind === "success" && selectedId !== null)
+    return (
+      <ArticleDetail
+        article={state.data.items.find((item) => item.id === selectedId)}
+        onBack={() => setSelectedId(null)}
+      />
+    );
+  return (
+    <>
+      <Title order={1}>記事一覧</Title>
+      {state.kind !== "success" || !state.data.total ? (
+        <ArticleStatus state={state} onRetry={() => void retry()} />
+      ) : (
+        <ArticleTable
+          {...state.data}
+          page={page}
+          ascending={ascending}
+          change={change}
+          sort={sort}
+          select={setSelectedId}
+        />
+      )}
+    </>
+  );
+}
+
+type PageData = Awaited<ReturnType<typeof loadArticles>>;
+export function ArticleStatus({
+  state,
+  onRetry,
+}: {
+  state:
+    | { kind: "loading" }
+    | { kind: "error" }
+    | { kind: "success"; data: PageData };
+  onRetry: () => void;
+}) {
   if (state.kind === "loading")
     return <Text role="status">記事を読み込んでいます。</Text>;
   if (state.kind === "error")
@@ -49,16 +88,28 @@ function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
         <Text role="alert">
           記事を取得できませんでした。もう一度お試しください。
         </Text>
-        <Button onClick={() => void retry()}>再試行</Button>
+        <Button onClick={() => onRetry()}>再試行</Button>
       </>
     );
-  const { items, total } = state.data;
+  const { total } = state.data;
   if (!total)
     return (
       <Text role="status">
         記事はまだありません。LINEのトークに保存したい記事のURLを送ってください。
       </Text>
     );
+  return null;
+}
+
+function ArticleTable({
+  items,
+  total,
+  page,
+  ascending,
+  change,
+  sort,
+  select,
+}: PageData & Omit<PageProps, "access"> & { select: (id: string) => void }) {
   if (!items.length)
     return <Button onClick={() => change(1)}>最初のページに戻る</Button>;
   return (
@@ -85,7 +136,14 @@ function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
               const url = safeArticleUrl(article.url);
               return (
                 <Table.Tr key={article.id}>
-                  <Table.Td>{article.title || "タイトルなし"}</Table.Td>
+                  <Table.Td>
+                    <button
+                      className="article-title"
+                      onClick={() => select(article.id)}
+                    >
+                      {article.title || "タイトルなし"}
+                    </button>
+                  </Table.Td>
                   <Table.Td>
                     <time dateTime={article.createdAt}>
                       {dateFormat.format(new Date(article.createdAt))}

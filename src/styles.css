@@ -99,3 +99,142 @@ main {
 .page-header nav button[aria-current] {
   font-weight: 700;
 }
+.article-title {
+  color: #14735c;
+  text-decoration: underline;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.detail-main {
+  overflow-x: auto;
+}
+.detail-card {
+  min-width: 480px;
+  max-width: 980px;
+}
+.detail-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.detail-top h1 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-actions {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+.article-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 16px;
+}
+.url-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #e5c98a;
+  border-radius: 6px;
+  background: #fff9eb;
+  color: #714d13;
+}
+.url-warning svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.article-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+}
+.article-meta svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.article-meta time {
+  color: #1e293b;
+  font-weight: 600;
+}
+.article-meta time.date-unknown {
+  font-weight: 400;
+}
+.open-article {
+  display: inline-block;
+  padding: 9px 12px;
+  border: 1px solid #7eaa91;
+  border-radius: 6px;
+  color: #0f5e4b;
+  background: #f7faf8;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.summary-panel {
+  border-radius: 10px;
+  background: #f2f7f3;
+  padding: 20px;
+  margin-top: 24px;
+}
+.summary-panel h2,
+.memo-panel h2 {
+  font-size: 1.1rem;
+  margin: 0 0 12px;
+}
+.memo-panel {
+  border-top: 1px solid #dce7e0;
+  margin-top: 28px;
+  padding-top: 24px;
+  min-height: 12em;
+}
+.memo-panel p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.detail-footer {
+  border-top: 1px solid #dce7e0;
+  margin-top: 40px;
+  padding-top: 16px;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #e6a323;
+  outline-offset: 2px;
+}
+.detail-actions > span {
+  display: inline-flex;
+}
+.detail-actions svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.detail-actions button:disabled {
+  pointer-events: none;
+}

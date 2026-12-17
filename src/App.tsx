@@ -107,7 +107,7 @@ function Content({ client, nav }: { client: Client; nav: Navigation }) {
             />
           ) : (
             <>
-              <Title order={1}>記事一覧</Title>
+              {!view.account.linkId && <Title order={1}>記事一覧</Title>}
               {view.account.linkId ? (
                 <Articles access={access} />
               ) : (

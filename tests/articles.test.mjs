@@ -116,3 +116,16 @@ test("安全なhttp URLのみリンクにする", () => {
   for (const url of ["http://example.com/a", "https://example.com"])
     assert.equal(safeArticleUrl(url), url);
 });
+
+test("架空の記事には空のURLとリンクにできないURLを含む", () => {
+  assert.equal(sampleArticles.find((item) => item.id === "sample-02").url, "");
+  assert.equal(
+    sampleArticles.find((item) => item.id === "sample-03").url,
+    "javascript:alert(1)",
+  );
+  assert.ok(
+    sampleArticles
+      .filter((item) => !["sample-02", "sample-03"].includes(item.id))
+      .every((item) => new URL(item.url).hostname === "example.com"),
+  );
+});

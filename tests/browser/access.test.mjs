@@ -352,3 +352,21 @@ test("管理画面で本人確認がタイムアウトしたら管理一覧と�
   assert.equal(await button("管理者画面へ").count(), 0);
   assert.equal(await page.getByText(/別の利用者/).count(), 0);
 });
+
+test("本人の記事詳細から一覧に戻れ、非表示時は詳細も破棄する", async (t) => {
+  const { page, button, article } = await open(t);
+  await button(article.title).click();
+  await page.getByRole("heading", { name: article.title }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: /元記事を開く/ }).getAttribute("href"),
+    article.url,
+  );
+  await page.getByText("メモの表示は準備中です。").waitFor();
+  await button("← 記事一覧に戻る").click();
+  await button(article.title).click();
+  await page.getByRole("heading", { name: article.title }).waitFor();
+  await hide(page, true);
+  await page.getByText("ログイン状態を確認しています。").waitFor();
+  assert.equal(await page.getByText(article.title).count(), 0);
+  assert.equal(await page.locator("a[href='https://example.org/']").count(), 0);
+});
