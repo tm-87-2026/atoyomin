@@ -1,0 +1,7 @@
+model = "gpt-6.3-astra"
+model_reasoning_effort = "low"
+
+[agents]
+max_concurrent_threads_per_session = 1
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "medium"
