@@ -376,3 +376,136 @@ Deno.test('acknowledges permanent duplicate reply failures and retries temporary
     equal(saves, 0)
   }
 })
+
+Deno.test('署名済みの連携指示は送信者の固定後に発行し、ハッシュだけを登録する', async () => {
+  const code = 'a'.repeat(32)
+  const message = {
+    ...textEvent,
+    message: { type: 'text', text: '連携 ' + code },
+  }
+  const calls: string[] = []
+  const handler = createWebhook(config, (url, init) => {
+    if (String(url).endsWith('/linkToken')) {
+      calls.push(String(url))
+      return Promise.resolve(Response.json({ linkToken: 'token+test' }))
+    }
+    const reply = JSON.parse(String(init?.body)).messages[0].text
+    if (
+      !reply.includes(
+        'https://feature-92.atoyomin.pages.dev/account#linkToken=token%2Btest',
+      )
+    ) throw Error()
+    calls.push('reply')
+    return Promise.resolve(new Response())
+  }, {
+    linkStore: {
+      claim(event, sender, start) {
+        equal([event, sender, start], [
+          message.webhookEventId,
+          message.source.userId,
+          code,
+        ])
+        calls.push('claim')
+        return Promise.resolve('attempt')
+      },
+      setToken(id, sender, hash) {
+        equal([id, sender, /^[0-9a-f]{64}$/.test(hash)], [
+          'attempt',
+          message.source.userId,
+          true,
+        ])
+        calls.push('hash')
+        return Promise.resolve(true)
+      },
+      finish() {
+        throw Error()
+      },
+    },
+  })
+  const body = JSON.stringify({ events: [message, message] })
+  equal((await handler(await request(body, 'bad'))).status, 401)
+  equal(calls, [])
+  equal((await handler(await request(body))).status, 200)
+  equal(calls, [
+    'claim',
+    'https://api.line.me/v2/bot/user/fictional-user/linkToken',
+    'hash',
+    'reply',
+  ])
+})
+
+Deno.test('連携成功には送信者とnonceが必要、失敗は送信者なしでも照合', async () => {
+  const calls: unknown[] = []
+  const handler = createWebhook(config, () => {
+    throw Error()
+  }, {
+    linkStore: {
+      claim() {
+        throw Error()
+      },
+      setToken() {
+        throw Error()
+      },
+      finish(...args) {
+        calls.push(args)
+        return Promise.resolve()
+      },
+    },
+  })
+  const event = {
+    type: 'accountLink',
+    webhookEventId: 'ok',
+    source: textEvent.source,
+    link: { result: 'ok', nonce: 'fictional-nonce' },
+  }
+  const body = JSON.stringify({
+    events: [
+      event,
+      event,
+      { ...event, webhookEventId: 'other', source: null },
+      {
+        ...event,
+        webhookEventId: 'failed',
+        source: undefined,
+        link: { ...event.link, result: 'failed' },
+      },
+      { ...event, webhookEventId: 'unknown', link: { result: 'failed' } },
+    ],
+  })
+  equal((await handler(await request(body, 'bad'))).status, 401)
+  equal(calls, [])
+  equal((await handler(await request(body))).status, 200)
+  equal(calls, [['ok', 'fictional-user', 'fictional-nonce', true], [
+    'failed',
+    null,
+    'fictional-nonce',
+    false,
+  ]])
+})
+
+Deno.test('署名済みの通知時刻だけを保存に渡し、欠落・不正値は不明として扱う', async () => {
+  const times: unknown[] = []
+  const handler = createWebhook(config, () => Promise.resolve(new Response()), {
+    getTitle: () => Promise.resolve(null),
+    articleStore: {
+      hasEvent: () => Promise.resolve(false),
+      save(_, time) {
+        times.push(time)
+        return Promise.resolve('saved')
+      },
+    },
+  })
+  const events = [
+    1704067200000,
+    undefined,
+    '1704067200000',
+    Number.MAX_SAFE_INTEGER,
+  ].map((timestamp, i) => ({
+    ...textEvent,
+    timestamp,
+    webhookEventId: String(i),
+    message: { type: 'text', text: 'https://example.org' },
+  }))
+  equal((await handler(await request(JSON.stringify({ events })))).status, 200)
+  equal(times, ['2024-01-01T00:00:00.000Z', null, null, null])
+})

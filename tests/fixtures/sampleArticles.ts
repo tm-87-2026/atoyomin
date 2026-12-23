@@ -1,4 +1,4 @@
-import type { Article } from "./articles";
+import type { Article } from "../../src/features/articles/articles";
 
 export const sampleArticles: Article[] = Array.from(
   { length: 23 },
@@ -16,7 +16,3 @@ export const sampleArticles: Article[] = Array.from(
           : `https://example.com/articles/${index + 1}`,
   }),
 );
-
-export async function fetchSampleArticles(): Promise<Article[]> {
-  return sampleArticles;
-}
