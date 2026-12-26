@@ -1,11 +1,44 @@
-import { watchHistory } from "../features/account/link";
+import { captureLink } from "../features/account/link";
 import { forgetLink, linkIntent } from "../features/account/linkIntent";
 import type { Client } from "../lib/supabase";
 import { createAccess, createSession } from "./session";
+import { guardedHistory } from "./history";
+import { createArticleMemory } from "../features/articles/memoController";
 
 // アプリ起動時に1度だけ登録し、Reactの再描画で購読を増やさない。
-export function startNavigation(client: Client) {
-  const session = createSession(createAccess(client));
+export function startNavigation(
+  client: Client,
+  endpoint = import.meta.env.VITE_SUPABASE_URL,
+) {
+  const memory = createArticleMemory();
+  const session = createSession(createAccess(client), (event) =>
+    event === "end" ? memory.discard() : memory.suspend(),
+  );
+  const confirmLeave = (logout = false) => {
+    if (!memory.needsWarning()) return true;
+    const operation = memory.getState().operation;
+    return window.confirm(
+      `変更が保存されていません。破棄して${logout ? "ログアウト" : "移動"}しますか。${["saving", "deleting", "unknown"].includes(operation) ? "送信済みの処理は完了する場合があります。" : ""}`,
+    );
+  };
+  const leave = (action: () => void) => {
+    if (confirmLeave()) {
+      memory.select(null);
+      action();
+    }
+  };
+  let warning = false;
+  const beforeUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  const stopMemory = memory.subscribe(() => {
+    const next = memory.needsWarning();
+    if (next === warning) return;
+    warning = next;
+    if (next) window.addEventListener("beforeunload", beforeUnload);
+    else window.removeEventListener("beforeunload", beforeUnload);
+  });
   let restoreOnVisible = false;
   const restore = () => {
     if (document.hidden) {
@@ -16,10 +49,11 @@ export function startNavigation(client: Client) {
       void session.open(location.pathname);
     }
   };
-  const move = (path: string) => {
-    if (location.pathname !== path) history.pushState(null, "", path);
-    restore();
-  };
+  const move = (path: string) =>
+    leave(() => {
+      if (location.pathname !== path) entries.push(path);
+      restore();
+    });
   let interval: number | undefined;
   const unsubscribe = session.subscribe(() => {
     const state = session.getState();
@@ -31,9 +65,11 @@ export function startNavigation(client: Client) {
       forgetLink();
     if (state.kind === "ready" || state.kind === "login") {
       const path = state.kind === "ready" ? state.path : "/login";
-      if (path !== location.pathname) history.replaceState(null, "", path);
+      if (path !== location.pathname)
+        history.replaceState(history.state, "", path);
     }
     if (state.kind === "ready") {
+      memory.identify(endpoint, state.account.id, state.account.linkId);
       if (
         (linkIntent.owner && linkIntent.owner !== state.account.id) ||
         state.account.linkId
@@ -75,14 +111,33 @@ export function startNavigation(client: Client) {
   const show = (event: PageTransitionEvent) => {
     if (event.persisted) restore();
   };
-  const stopHistory = watchHistory(window, (token) => {
+  const capture = () => {
+    const token = captureLink(new URL(location.href), (path) =>
+      history.replaceState(history.state, "", path),
+    );
     if (token) {
       forgetLink();
       linkIntent.token = token;
     }
-    restore();
-  });
-  window.addEventListener("pagehide", session.hide);
+  };
+  const entries = guardedHistory(
+    window,
+    () => {
+      if (!confirmLeave()) return false;
+      memory.select(null);
+      return true;
+    },
+    () => {
+      capture();
+      restore();
+    },
+  );
+  capture();
+  const pageHide = () => {
+    memory.discard();
+    session.hide();
+  };
+  window.addEventListener("pagehide", pageHide);
   window.addEventListener("pageshow", show);
   document.addEventListener("visibilitychange", visibility);
   restore();
@@ -91,12 +146,26 @@ export function startNavigation(client: Client) {
     unsubscribe();
     session.hide();
     clearInterval(interval);
-    stopHistory();
-    window.removeEventListener("pagehide", session.hide);
+    entries.stop();
+    stopMemory();
+    window.removeEventListener("beforeunload", beforeUnload);
+    window.removeEventListener("pagehide", pageHide);
     window.removeEventListener("pageshow", show);
     document.removeEventListener("visibilitychange", visibility);
   });
-  return { ...session, move, restore };
+  return {
+    ...session,
+    move,
+    restore,
+    memory,
+    leave,
+    logout: async () => {
+      if (confirmLeave(true)) {
+        memory.discard();
+        await session.logout();
+      }
+    },
+  };
 }
 
 export type Navigation = ReturnType<typeof startNavigation>;

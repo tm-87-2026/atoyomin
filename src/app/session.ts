@@ -45,7 +45,10 @@ function unchanged(a: Account, b: Account) {
   );
 }
 
-export function createSession(access: Access) {
+export function createSession(
+  access: Access,
+  lifecycle: (event: "suspend" | "end") => void = () => {},
+) {
   let state: State = { kind: "checking" };
   let revision = 0;
   let current = new AbortController();
@@ -56,6 +59,9 @@ export function createSession(access: Access) {
     listeners.forEach((listener) => listener());
   }
   function reset(next: State) {
+    lifecycle(
+      next.kind === "checking" || next.kind === "error" ? "suspend" : "end",
+    );
     revision++;
     current.abort();
     current = new AbortController();
