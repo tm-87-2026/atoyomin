@@ -78,6 +78,10 @@ export type Database = {
         Args: { p_attempt_id: string; p_token_hash: string };
         Returns: string;
       };
+      delete_my_article_memo: {
+        Args: { p_article_id: string; p_expected_revision: string };
+        Returns: Json;
+      };
       finish_line_link: {
         Args: {
           p_event_id: string;
@@ -95,6 +99,7 @@ export type Database = {
           link_id: string;
         }[];
       };
+      get_my_article_memo: { Args: { p_article_id: string }; Returns: Json };
       line_link_status: { Args: { p_attempt_id: string }; Returns: string };
       list_line_accounts: { Args: { p_page: number }; Returns: Json };
       list_my_articles: {
@@ -110,6 +115,14 @@ export type Database = {
           p_url: string;
         };
         Returns: boolean;
+      };
+      save_my_article_memo: {
+        Args: {
+          p_article_id: string;
+          p_body: string;
+          p_expected_revision: string;
+        };
+        Returns: Json;
       };
       set_line_token: {
         Args: { p_attempt_id: string; p_sender: string; p_token_hash: string };

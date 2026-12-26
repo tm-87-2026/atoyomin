@@ -47,6 +47,7 @@ async function open(t, path = "/") {
     user: () => user,
     get_my_account: () => [account],
     list_my_articles: () => ({ items: [article], total: 1 }),
+    get_my_article_memo: () => ({ status: "ok", body: null, revision: "0" }),
   };
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -361,7 +362,7 @@ test("本人の記事詳細から一覧に戻れ、非表示時は詳細も破�
     await page.getByRole("link", { name: /元記事を開く/ }).getAttribute("href"),
     article.url,
   );
-  await page.getByText("メモの表示は準備中です。").waitFor();
+  await page.getByText("メモがありません。").waitFor();
   await button("← 記事一覧に戻る").click();
   await button(article.title).click();
   await page.getByRole("heading", { name: article.title }).waitFor();
@@ -370,3 +371,549 @@ test("本人の記事詳細から一覧に戻れ、非表示時は詳細も破�
   assert.equal(await page.getByText(article.title).count(), 0);
   assert.equal(await page.locator("a[href='https://example.org/']").count(), 0);
 });
+
+function memoApi(context) {
+  let stored = { status: "ok", body: null, revision: "0" };
+  const calls = [];
+  context.handlers.get_my_article_memo = () => ({ ...stored });
+  for (const operation of ["save", "delete"])
+    context.handlers[operation + "_my_article_memo"] = (request) => {
+      const args = request.postDataJSON();
+      calls.push([operation, args]);
+      if (args.p_expected_revision !== stored.revision)
+        return { ...stored, status: "conflict" };
+      stored = {
+        status: "ok",
+        body: operation === "save" ? args.p_body : null,
+        revision: String(BigInt(stored.revision) + 1n),
+      };
+      return { ...stored };
+    };
+  return {
+    calls,
+    current: () => stored,
+    update: (body) =>
+      (stored = {
+        status: "ok",
+        body,
+        revision: String(BigInt(stored.revision) + 1n),
+      }),
+  };
+}
+async function editMemo(t, body = " 編集中\n全文 ") {
+  const context = await open(t);
+  const db = memoApi(context);
+  await context.button(context.article.title).click();
+  await context.button("メモを追加").click();
+  await context.page.getByLabel("メモ本文").fill(body);
+  return { ...context, db, body };
+}
+
+test("メモは明示保存し、改行・空白・長文を保ち、編集・削除・再追加・再読み込みで結果を取得する", async (t) => {
+  const { page, button, db, body, article } = await editMemo(t);
+  await button("メモを折りたたむ").click();
+  await button("メモを表示").click();
+  await page.getByRole("heading", { name: article.title }).click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  assert.equal(db.calls.length, 0);
+  await button("保存").click();
+  await page.getByText("保存済みです。").waitFor();
+  assert.equal(db.current().body, body);
+  await button("編集").click();
+  await page.getByLabel("メモ本文").fill("\n \u3000");
+  await button("保存").click();
+  await page.getByText(/空白・改行だけ/).waitFor();
+  assert.equal(db.calls.length, 1);
+  const long = "長文\n".repeat(3000);
+  // ChromiumのinsertTextは多数の改行で遅延するため、利用者の貼り付け操作で長文を入力する。
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate((text) => navigator.clipboard.writeText(text), long);
+  await page.getByLabel("メモ本文").selectText();
+  await page.keyboard.press("ControlOrMeta+V");
+  await page.waitForFunction(
+    (text) => document.querySelector("textarea").value === text,
+    long,
+  );
+  await button("保存").click();
+  await page.getByText("保存済みです。").waitFor();
+  await button("← 記事一覧に戻る").click();
+  await button(article.title).click();
+  await button("編集").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), long);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("削除").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), long);
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("削除").click();
+  await page.getByText("メモがありません。").waitFor();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("再追加");
+  await button("保存").click();
+  await page.getByText("保存済みです。").waitFor();
+  await page.reload();
+  await button(article.title).click();
+  await page.getByText("再追加", { exact: true }).waitFor();
+});
+
+test("保存中の重複操作を拒否し、離脱取消・表示切替で入力を保ち、応答喪失後は明示照合する", async (t) => {
+  const { page, button, handlers, db, body, article } = await editMemo(t);
+  const sent = Promise.withResolvers(),
+    reply = Promise.withResolvers();
+  let writes = 0;
+  handlers.save_my_article_memo = async () => {
+    writes++;
+    sent.resolve();
+    await reply.promise;
+    return undefined;
+  };
+  await button("保存").evaluate((el) => {
+    el.click();
+    el.click();
+  });
+  await sent.promise;
+  assert.equal(await page.getByLabel("メモ本文").getAttribute("readonly"), "");
+  assert.equal(await button("保存").isDisabled(), true);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("← 記事一覧に戻る").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  reply.resolve();
+  await page.getByText(/保存の結果を確認できません/).waitFor();
+  await page.getByLabel("メモ本文").fill("失敗後の再編集");
+  await button("メモを折りたたむ").click();
+  await button("メモを表示").click();
+  db.update(body);
+  await button("保存結果を確認・再試行").click();
+  await page.getByText(/別の変更が保存されています/).waitFor();
+  assert.equal(writes, 1);
+  assert.equal(
+    await page.getByLabel("メモ本文").inputValue(),
+    "失敗後の再編集",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("保存されている内容を使う").click();
+  await button("編集").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  await button("保存").click();
+  await sent.promise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("← 記事一覧に戻る").click();
+  await button(article.title).click();
+  await button("編集").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+});
+
+test("非表示と再照合失敗では入力を隠して保持し、同じ本人の復帰で詳細・本文を再開する", async (t) => {
+  const { page, button, handlers, account, body, article } = await editMemo(t);
+  await hide(page, true);
+  assert.equal(await page.getByLabel("メモ本文").count(), 0);
+  handlers.get_my_account = () => undefined;
+  await hide(page, false);
+  await page.getByText(/利用者情報を確認できません/).waitFor();
+  handlers.get_my_account = () => [account];
+  await button("再試行").click();
+  await page.getByLabel("メモ本文").waitFor();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  await page.getByRole("heading", { name: article.title }).waitFor();
+  account.link_id = "other-link";
+  await page.clock.fastForward(5000);
+  await button(article.title).waitFor();
+  await button(article.title).click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+});
+
+test("アプリ内移動とログアウトは取消で保持・続行で破棄し、ログアウト失敗後に本文を戻さない", async (t) => {
+  const { page, button, body, handlers } = await editMemo(t);
+  for (const target of ["アカウント", "ログアウト"]) {
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await button(target).click();
+    assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("アカウント").click();
+  await button("記事一覧").click();
+  await button("変更前の記事").click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+  await page.getByLabel("メモ本文").fill(body);
+  handlers.logout = () => undefined;
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("ログアウト").click();
+  await page.getByText(/サーバーでのログアウトを確認できません/).waitFor();
+  assert.equal(await page.getByLabel("メモ本文").count(), 0);
+});
+
+test("同一文書の複数段の戻る・進むの取消でURLと入力を維持する", async (t) => {
+  const context = await open(t);
+  const { page, button, article } = context;
+  memoApi(context);
+  await button(article.title).waitFor();
+  await button("アカウント").click();
+  await button("記事一覧").click();
+  await button(article.title).click();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("履歴入力");
+  const original = page.url();
+  for (const delta of [-2, -1]) {
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.evaluate((delta) => history.go(delta), delta);
+    await page.waitForFunction(
+      (original) =>
+        location.href === original && history.state.atoyominEntry === 2,
+      original,
+    );
+    assert.equal(await page.getByLabel("メモ本文").inputValue(), "履歴入力");
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.evaluate(() => history.back());
+  await page.waitForURL(site + "/account");
+  await page.evaluate(() => history.forward());
+  await page.waitForURL(site + "/");
+  await button(article.title).click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+});
+
+test("Chromium標準の再読み込み警告は取消で保持し、離脱後は未保存本文を復元せず保存値を取得する", async (t) => {
+  const { page, button, article, body } = await editMemo(t);
+  const dialogs = [];
+  page.once("dialog", async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.reload().catch(() => {});
+  assert.deepEqual(dialogs, ["beforeunload"]);
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+  const storage = await page.evaluate(() => ({
+    local: { ...localStorage },
+    session: { ...sessionStorage },
+    history: history.state,
+  }));
+  assert.equal(JSON.stringify(storage).includes(body), false);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.reload();
+  await button(article.title).click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+  console.log(
+    "memo browser:",
+    await page.context().browser().version(),
+    "reload beforeunload displayed/cancelled/accepted",
+  );
+});
+
+test("2ページ目・並び順・トークン更新後に同じ記事と入力を保持し、確定失効で破棄する", async (t) => {
+  const context = await open(t);
+  const { page, button, handlers, article } = context;
+  memoApi(context);
+  const articles = Array.from({ length: 21 }, (_, i) => ({
+    ...article,
+    id: String(i),
+    title: "記事" + i,
+  }));
+  handlers.list_my_articles = (req) => {
+    const { p_page, p_ascending } = req.postDataJSON();
+    const rows = p_ascending ? articles : [...articles].reverse();
+    return { total: 21, items: rows.slice((p_page - 1) * 20, p_page * 20) };
+  };
+  await hide(page, true);
+  await hide(page, false);
+  await button("保存日: 新しい順（切り替え）").click();
+  await button("次へ").click();
+  await button("記事20").click();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("2ページ目\n本文");
+  await page.evaluate(
+    ({ api }) => {
+      const key = "atoyomin:" + api;
+      const session = JSON.parse(sessionStorage.getItem(key));
+      session.access_token = "updated";
+      sessionStorage.setItem(key, JSON.stringify(session));
+    },
+    { api },
+  );
+  await hide(page, true);
+  await hide(page, false);
+  await page.getByLabel("メモ本文").waitFor();
+  assert.equal(
+    await page.getByLabel("メモ本文").inputValue(),
+    "2ページ目\n本文",
+  );
+  await page.getByRole("heading", { name: "記事20", exact: true }).waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("← 記事一覧に戻る").click();
+  await page.getByText("全21件中 21–21件").waitFor();
+  await button("記事20").click();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("失効前");
+  handlers.user = () => ({ id: "different" });
+  await page.clock.fastForward(5000);
+  await page.getByText(/もう一度ログインしてください/).waitFor();
+  assert.equal(await page.getByLabel("メモ本文").count(), 0);
+});
+
+test("保存と削除の競合は最新本文の明示確認を経て再試行する", async (t) => {
+  const { page, button, db } = await editMemo(t, "この入力");
+  db.update("別タブで追加");
+  await button("保存").click();
+  await page.getByText(/別の変更が保存されています/).waitFor();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "この入力");
+  db.update("別タブで再編集");
+  await button("この入力を保存する").click();
+  await page.getByText("別タブで再編集", { exact: true }).waitFor();
+  await button("この入力を保存する").click();
+  await page.getByText("保存済みです。").waitFor();
+  assert.equal(db.current().body, "この入力");
+  db.update("削除前の別編集");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("削除").click();
+  await page.getByText("削除前の別編集", { exact: true }).waitFor();
+  assert.equal(db.current().body, "削除前の別編集");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("削除を再試行").click();
+  assert.equal(db.current().body, "削除前の別編集");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("削除を再試行").click();
+  await page.getByText("メモがありません。").waitFor();
+});
+
+test("同一文書hash履歴と連続戻るの取消で本文を維持し、LINEフラグメントを履歴から除く", async (t) => {
+  const context = await open(t);
+  const { page, button, article } = context;
+  memoApi(context);
+  await button(article.title).waitFor();
+  await page.evaluate(() => (location.hash = "first"));
+  await page.waitForFunction(() => location.hash === "");
+  await button(article.title).click();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("hash本文");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.evaluate(() => (location.hash = "second"));
+  await page.waitForFunction(() => location.hash === "");
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "hash本文");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("アカウント").click();
+  await page.evaluate(() => (location.hash = "linkToken=fixture-token"));
+  await page.waitForFunction(() => location.hash === "");
+  assert.equal(
+    await page.evaluate(() =>
+      JSON.stringify(history.state).includes("fixture-token"),
+    ),
+    false,
+  );
+});
+
+test("別文書への履歴移動は標準警告の取消で保持し、pagehideとBFCache復帰で未保存を復元しない", async (t) => {
+  const context = await open(t);
+  const { page, button, article } = context;
+  memoApi(context);
+  await page.route("https://outside.invalid/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<a href="https://app.invalid/">アプリ</a>',
+    }),
+  );
+  await page.goto("https://outside.invalid/");
+  await page.goto(site + "/");
+  await button(article.title).click();
+  await button("メモを追加").click();
+  await page.getByLabel("メモ本文").fill("別文書離脱前");
+  const dialogs = [];
+  page.once("dialog", async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.goBack().catch(() => {});
+  assert.deepEqual(dialogs, ["beforeunload"]);
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "別文書離脱前");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.goBack();
+  await page.goForward();
+  await button(article.title).click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+  await page.getByLabel("メモ本文").fill("BFCache前");
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    );
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+  await button(article.title).click();
+  await button("メモを追加").click();
+  assert.equal(await page.getByLabel("メモ本文").inputValue(), "");
+});
+
+test("Chromiumのタブ終了で標準警告の表示・省略を区別し、保存要求を増やさない", async (t) => {
+  const { page, db, body } = await editMemo(t);
+  const result = Promise.withResolvers();
+  page.once("dialog", async (dialog) => {
+    await dialog.dismiss();
+    result.resolve("cancelled");
+  });
+  page.once("close", () => result.resolve("omitted"));
+  await page.close({ runBeforeUnload: true });
+  const outcome = await result.promise;
+  if (outcome === "cancelled") {
+    await page.getByLabel("メモ本文").waitFor();
+    assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
+    page.once("dialog", (dialog) => dialog.accept());
+    const closed = page.waitForEvent("close");
+    await page.close({ runBeforeUnload: true });
+    await closed;
+  }
+  console.log("memo tab close:", outcome);
+  assert.equal(db.calls.length, 0);
+  assert.equal(db.current().body, null);
+});
+
+test(
+  "隔離実DBと実Appを接続し、保存・削除・離脱後のDB現在値を確認する",
+  { skip: !process.env.MEMO_TEST_PSQL },
+  async (t) => {
+    const { execFileSync } = await import("node:child_process");
+    const sql = (statement) =>
+      execFileSync(
+        process.env.MEMO_TEST_PSQL,
+        [
+          "-h",
+          "/tmp",
+          "-p",
+          "55500",
+          "-U",
+          "postgres",
+          "-d",
+          "postgres",
+          "-XqAt",
+          "-v",
+          "ON_ERROR_STOP=1",
+        ],
+        { input: statement, encoding: "utf8" },
+      ).trim();
+    const id = "99000000-0000-4000-8000-000000000011",
+      uid = "99000000-0000-4000-8000-000000000001";
+    const quote = (value) => "'" + String(value).replaceAll("'", "''") + "'";
+    assert.equal(
+      sql(
+        "select not exists(select from auth.users) and not exists(select from public.articles)",
+      ),
+      "t",
+    );
+    sql(
+      `insert into auth.users(id) values ('${uid}');insert into private.app_users(user_id,display_name) values ('${uid}','ブラウザDB本人');insert into private.line_links(user_id,line_user_id) values ('${uid}','browser-memo');insert into public.articles(id,line_user_id,link_id,url,webhook_event_id) select '${id}','browser-memo',id,'https://example.org','browser-memo' from private.line_links;`,
+    );
+    t.after(() =>
+      sql(
+        `delete from private.article_memos where article_id='${id}';delete from public.articles where id='${id}';delete from private.line_links where user_id='${uid}';delete from private.app_users where user_id='${uid}';delete from auth.users where id='${uid}';`,
+      ),
+    );
+    const context = await open(t);
+    const { page, button, handlers, article } = context;
+    article.id = id;
+    const db = (statement) =>
+      JSON.parse(
+        sql(
+          `set role authenticated;set request.jwt.claim.sub='${uid}';${statement}`,
+        ),
+      );
+    handlers.get_my_article_memo = (req) =>
+      db(
+        `select public.get_my_article_memo(${quote(req.postDataJSON().p_article_id)})`,
+      );
+    handlers.save_my_article_memo = (req) => {
+      const args = req.postDataJSON();
+      return db(
+        `select public.save_my_article_memo(${quote(args.p_article_id)},${quote(args.p_expected_revision)},${quote(args.p_body)})`,
+      );
+    };
+    handlers.delete_my_article_memo = (req) => {
+      const args = req.postDataJSON();
+      return db(
+        `select public.delete_my_article_memo(${quote(args.p_article_id)},${quote(args.p_expected_revision)})`,
+      );
+    };
+    await hide(page, true);
+    await hide(page, false);
+    await button(article.title).click();
+    await button("メモを追加").click();
+    await page.getByLabel("メモ本文").fill("実DB本文\n改行");
+    await button("保存").click();
+    await page.getByText("保存済みです。").waitFor();
+    assert.equal(
+      db(`select public.get_my_article_memo('${id}')`).body,
+      "実DB本文\n改行",
+    );
+    await page.reload();
+    await button(article.title).click();
+    await button("編集").click();
+    await page.getByLabel("メモ本文").fill("未保存本文");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.reload();
+    await button(article.title).click();
+    await button("編集").click();
+    assert.equal(
+      await page.getByLabel("メモ本文").inputValue(),
+      "実DB本文\n改行",
+    );
+    page.once("dialog", (dialog) => dialog.accept());
+    await button("削除").click();
+    await page.getByText("メモがありません。").waitFor();
+    await page.reload();
+    await button(article.title).click();
+    await page.getByText("メモがありません。").waitFor();
+    assert.equal(db(`select public.get_my_article_memo('${id}')`).body, null);
+  },
+);
+
+test("日本語変換中のEnterは保存せず、変換確定後の保存ボタンだけで送信する", async (t) => {
+  const { page, button, db } = await editMemo(t, "変換中の本文");
+  const input = page.getByLabel("メモ本文");
+  await input.dispatchEvent("compositionstart");
+  await input.press("Enter");
+  assert.equal(db.calls.length, 0);
+  assert.equal(await button("保存").isDisabled(), true);
+  await input.dispatchEvent("compositionend");
+  await button("保存").click();
+  await page.getByText("保存済みです。").waitFor();
+  assert.equal(db.calls.length, 1);
+});
+
+for (const resolution of ["save", "saveSame", "delete"]) {
+  test(`削除応答喪失後の新入力を${resolution === "delete" ? "削除確認後に破棄する" : resolution === "saveSame" ? "削除前と同じ本文でも警告して保存する" : "照合後も保持して保存する"}`, async (t) => {
+    const { page, button, handlers, db, body } = await editMemo(t);
+    await button("保存").click();
+    await page.getByText("保存済みです。").waitFor();
+    const remove = handlers.delete_my_article_memo;
+    handlers.delete_my_article_memo = (request) => {
+      remove(request);
+      return undefined;
+    };
+    page.once("dialog", (dialog) => dialog.accept());
+    await button("削除").click();
+    await page.getByText(/削除の結果を確認できません/).waitFor();
+    await button("編集").click();
+    const draft = resolution === "saveSame" ? body : "削除後の新入力\n全文";
+    await page.getByLabel("メモ本文").fill(draft);
+    if (resolution === "delete") {
+      page.once("dialog", (dialog) => dialog.accept());
+      await button("削除").click();
+      await page.getByText("メモがありません。", { exact: true }).waitFor();
+    } else {
+      await button("保存結果を確認・再試行").click();
+      assert.equal(await page.getByLabel("メモ本文").inputValue(), draft);
+      await page.getByText(/別の変更が保存されています/).waitFor();
+      assert.equal(
+        db.calls.filter(([operation]) => operation === "save").length,
+        1,
+      );
+      page.once("dialog", (dialog) => dialog.dismiss());
+      await button("← 記事一覧に戻る").click();
+      assert.equal(await page.getByLabel("メモ本文").inputValue(), draft);
+      await button("この入力を保存する").click();
+      await page.getByText("保存済みです。").waitFor();
+      assert.equal(db.current().body, draft);
+    }
+  });
+}

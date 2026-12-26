@@ -1,0 +1,68 @@
+begin;
+create function pg_temp.check_result(ok boolean) returns void language plpgsql as $$ begin if ok is not true then raise exception 'メモ検証失敗'; end if; end $$;
+create function pg_temp.denied(statement text) returns void language plpgsql as $$ begin execute statement; raise exception '拒否されませんでした: %',statement; exception when insufficient_privilege then null; end $$;
+insert into auth.users(id) values ('99000000-0000-4000-8000-000000000001'),('99000000-0000-4000-8000-000000000002'),('99000000-0000-4000-8000-000000000003');
+insert into private.app_users(user_id,display_name) values ('99000000-0000-4000-8000-000000000001','メモ本人A'),('99000000-0000-4000-8000-000000000002','メモ本人B');
+insert into private.app_admins values ('99000000-0000-4000-8000-000000000002');
+insert into private.line_links(user_id,line_user_id) values ('99000000-0000-4000-8000-000000000001','memo-A') returning id as link_a \gset
+insert into private.line_links(user_id,line_user_id) values ('99000000-0000-4000-8000-000000000002','memo-B') returning id as link_b \gset
+insert into public.articles(id,line_user_id,link_id,url,webhook_event_id) values ('99000000-0000-4000-8000-000000000011','memo-A',:'link_a','https://example.org','memo-a'),('99000000-0000-4000-8000-000000000012','memo-B',:'link_b','https://example.org','memo-b');
+set local role authenticated;
+set local request.jwt.claim.sub='99000000-0000-4000-8000-000000000001';
+select pg_temp.check_result(public.get_my_article_memo('99000000-0000-4000-8000-000000000011')='{"status":"ok","body":null,"revision":"0"}'::jsonb);
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','0',E' 本文\n改行 ') ->> 'revision'='1');
+select pg_temp.check_result(public.get_my_article_memo('99000000-0000-4000-8000-000000000011')->>'body'=E' 本文\n改行 ');
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','0','古い本文')->>'status'='conflict');
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','1',repeat('長文',50000))->>'revision'='2');
+select pg_temp.check_result(public.delete_my_article_memo('99000000-0000-4000-8000-000000000011','1')->>'status'='conflict');
+select pg_temp.check_result(public.delete_my_article_memo('99000000-0000-4000-8000-000000000011','2')->>'revision'='3');
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','2','削除前の遅い保存')->>'status'='conflict');
+select pg_temp.check_result(public.delete_my_article_memo('99000000-0000-4000-8000-000000000011','3')->>'status'='unchanged');
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','3','再追加')->>'revision'='4');
+select pg_temp.check_result(public.save_my_article_memo('99000000-0000-4000-8000-000000000011','4','v')->>'revision'='5');
+set local role atoyomin_memo_writer;
+select pg_temp.denied('insert into private.article_memos(article_id,user_id,body,revision) values (''99000000-0000-4000-8000-000000000012'',''99000000-0000-4000-8000-000000000001'',''他記事'',1)');
+select pg_temp.denied('update private.article_memos set article_id=''99000000-0000-4000-8000-000000000012''');
+select pg_temp.denied('update private.article_memos set user_id=''99000000-0000-4000-8000-000000000002''');
+set local role authenticated;
+do $$ declare invalid text; begin
+  foreach invalid in array array['',E' \t\n\r\f' || chr(11),U&'\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF',null] loop
+    begin perform public.save_my_article_memo('99000000-0000-4000-8000-000000000011','5',invalid);raise exception '空白を保存できました';exception when invalid_parameter_value then null;end;
+  end loop;
+  foreach invalid in array array['-1','01','1.0','9223372036854775808',null] loop
+    begin perform public.delete_my_article_memo('99000000-0000-4000-8000-000000000011',invalid);raise exception '不正な版を使用できました';exception when invalid_parameter_value then null;end;
+  end loop;
+end $$;
+select pg_temp.denied('select * from private.article_memos');
+select pg_temp.denied('update private.article_memos set user_id=auth.uid()');
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000012'')');
+select pg_temp.denied('select public.save_my_article_memo(''99000000-0000-4000-8000-000000000012'',''0'',''不正'')');
+select pg_temp.denied('select public.delete_my_article_memo(''99000000-0000-4000-8000-000000000012'',''0'')');
+set local request.jwt.claim.sub='99000000-0000-4000-8000-000000000002';
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+select pg_temp.denied('select public.save_my_article_memo(''99000000-0000-4000-8000-000000000011'',''4'',''管理者'')');
+select pg_temp.denied('select public.delete_my_article_memo(''99000000-0000-4000-8000-000000000011'',''4'')');
+set local request.jwt.claim.sub='99000000-0000-4000-8000-000000000003';
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+set local request.jwt.claim.sub='99000000-0000-4000-8000-000000000001';
+select pg_temp.check_result(public.unlink_my_line(:'link_a'));
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+reset role;
+insert into private.line_links(user_id,line_user_id) values ('99000000-0000-4000-8000-000000000001','memo-A');
+set local role authenticated;
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+select pg_temp.denied('select public.save_my_article_memo(''99000000-0000-4000-8000-000000000011'',''4'',''再紐付け'')');
+select pg_temp.denied('select public.delete_my_article_memo(''99000000-0000-4000-8000-000000000011'',''4'')');
+set local role anon;
+select pg_temp.denied('select public.save_my_article_memo(''99000000-0000-4000-8000-000000000011'',''5'',''未認証'')');
+select pg_temp.denied('select public.delete_my_article_memo(''99000000-0000-4000-8000-000000000011'',''5'')');
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+set local role service_role;
+select pg_temp.denied('select public.save_my_article_memo(''99000000-0000-4000-8000-000000000011'',''5'',''管理経路'')');
+select pg_temp.denied('select public.delete_my_article_memo(''99000000-0000-4000-8000-000000000011'',''5'')');
+select pg_temp.denied('select public.get_my_article_memo(''99000000-0000-4000-8000-000000000011'')');
+reset role;
+select pg_temp.check_result((select relrowsecurity from pg_class where oid='private.article_memos'::regclass));
+select pg_temp.check_result(not has_table_privilege('atoyomin_memo_writer','private.article_memos','DELETE'));
+select pg_temp.check_result(not has_any_column_privilege('authenticated','private.article_memos','SELECT,INSERT,UPDATE'));
+rollback;
