@@ -102,6 +102,13 @@ TODO-04・05・07・08はC-01〜03の修正と再検証を記録して再度完�
 
 独立した担当が全要求とTODO-01〜08を実際の差分・検証根拠と照合し、C-01〜03の修正を確認した。[完了確認書](verification.md)に再実施結果と残る制約を記録し、通過と判定した。
 
+### プレビュー指摘の修正（2026-12-28 UTC）
+
+- TODO-06・07（REQ-005、011）: 合意済みの操作に含まれない「メモを折りたたむ」「メモを表示」を、`MemoEditor.tsx`の表示状態と非表示用ラッパーごと削除した。画面外クリック・一時的なタブ非表示・本人再照合で入力を保持する既存の仕組みは継続する。
+- TDD: ボタンが表示されないことを確認するブラウザ試験で、修正前に`1 !== 0`の失敗を確認した。折りたたみ操作を前提にしていた試験を画面外クリックとタブ非表示→本人再照合へ変更し、応答喪失後の再編集本文が保持され、自動再送されないことを確認した。修正後の関連3件が成功した。
+- 検証: `pnpm test`は52件成功、`pnpm test:browser`は31件成功・1件スキップ（`MEMO_TEST_PSQL`未指定の実DB接続試験）。今回のUI修正ではDB・RPC・認証制御に変更を加えておらず、DB試験の再実行はしていない。`pnpm lint`・`pnpm typecheck`・`pnpm build`は成功し、ビルドには既存の500kB超チャンク警告がある。全体`pnpm format:check`は既存60ファイルで失敗し、今回の変更対象との重複はない。変更3ファイルのPrettier checkと`git diff --check`は成功した。
+- 根拠: 一時ログは`/tmp/feat99-remove-collapse-{red,green,unit,browser,lint,typecheck,build,format,format-targeted}.log`。今回分の独立した完了確認は後続担当へ渡し、以前の[完了確認書](verification.md)の判定は本修正工程では上書きしない。
+
 ## 関連資料
 
 - [要求書](requirements.md)、[設計書](design.md)、[承認済みの要求変更記録](requirements-change-proposal.md)、[ADR 0020（撤回）](../adr/0020-preserve-unsaved-memos-in-browser-storage.md)

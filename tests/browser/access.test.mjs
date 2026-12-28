@@ -411,8 +411,8 @@ async function editMemo(t, body = " 編集中\n全文 ") {
 
 test("メモは明示保存し、改行・空白・長文を保ち、編集・削除・再追加・再読み込みで結果を取得する", async (t) => {
   const { page, button, db, body, article } = await editMemo(t);
-  await button("メモを折りたたむ").click();
-  await button("メモを表示").click();
+  assert.equal(await button("メモを折りたたむ").count(), 0);
+  assert.equal(await button("メモを表示").count(), 0);
   await page.getByRole("heading", { name: article.title }).click();
   assert.equal(await page.getByLabel("メモ本文").inputValue(), body);
   assert.equal(db.calls.length, 0);
@@ -479,8 +479,20 @@ test("保存中の重複操作を拒否し、離脱取消・表示切替で入�
   reply.resolve();
   await page.getByText(/保存の結果を確認できません/).waitFor();
   await page.getByLabel("メモ本文").fill("失敗後の再編集");
-  await button("メモを折りたたむ").click();
-  await button("メモを表示").click();
+  await page.getByRole("heading", { name: article.title }).click();
+  assert.equal(
+    await page.getByLabel("メモ本文").inputValue(),
+    "失敗後の再編集",
+  );
+  await hide(page, true);
+  assert.equal(await page.getByLabel("メモ本文").count(), 0);
+  await hide(page, false);
+  await page.getByLabel("メモ本文").waitFor();
+  assert.equal(
+    await page.getByLabel("メモ本文").inputValue(),
+    "失敗後の再編集",
+  );
+  assert.equal(writes, 1);
   db.update(body);
   await button("保存結果を確認・再試行").click();
   await page.getByText(/別の変更が保存されています/).waitFor();

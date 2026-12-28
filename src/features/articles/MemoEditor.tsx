@@ -15,7 +15,6 @@ export function MemoEditor({
     memory.getState,
     memory.getState,
   );
-  const [expanded, setExpanded] = useState(true);
   const [composing, setComposing] = useState(false);
   useEffect(() => {
     void memory.connect(access);
@@ -60,85 +59,80 @@ export function MemoEditor({
     );
   return (
     <Stack>
-      <Button variant="subtle" onClick={() => setExpanded((value) => !value)}>
-        {expanded ? "メモを折りたたむ" : "メモを表示"}
-      </Button>
-      <div hidden={!expanded}>
-        {state.editing ? (
-          <Textarea
-            label="メモ本文"
-            autosize
-            minRows={5}
-            maxRows={15}
-            value={state.draft}
-            readOnly={busy}
-            onChange={(event) => memory.input(event.currentTarget.value)}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
-          />
-        ) : state.saved.body === null ? (
-          <Text>メモがありません。</Text>
-        ) : (
-          <Text className="memo-body">{state.saved.body}</Text>
-        )}
-        {state.conflict && (
-          <Stack mt="sm">
-            <Text role="alert">
-              別の変更が保存されています。現在保存されている内容を確認してください。
-            </Text>
-            <Text className="memo-body">
-              {state.conflict.body ?? "メモがありません。"}
-            </Text>
-            <Group>
-              {state.editing && (
-                <Button
-                  disabled={busy || composing}
-                  onClick={() => void memory.save(true)}
-                >
-                  この入力を保存する
-                </Button>
-              )}
+      {state.editing ? (
+        <Textarea
+          label="メモ本文"
+          autosize
+          minRows={5}
+          maxRows={15}
+          value={state.draft}
+          readOnly={busy}
+          onChange={(event) => memory.input(event.currentTarget.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+        />
+      ) : state.saved.body === null ? (
+        <Text>メモがありません。</Text>
+      ) : (
+        <Text className="memo-body">{state.saved.body}</Text>
+      )}
+      {state.conflict && (
+        <Stack mt="sm">
+          <Text role="alert">
+            別の変更が保存されています。現在保存されている内容を確認してください。
+          </Text>
+          <Text className="memo-body">
+            {state.conflict.body ?? "メモがありません。"}
+          </Text>
+          <Group>
+            {state.editing && (
               <Button
-                variant="default"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "未保存の入力を破棄して、保存されている内容を使いますか。",
-                    )
-                  )
-                    memory.useSaved();
-                }}
+                disabled={busy || composing}
+                onClick={() => void memory.save(true)}
               >
-                保存されている内容を使う
+                この入力を保存する
               </Button>
-            </Group>
-          </Stack>
-        )}
-        <Group mt="sm">
-          {state.editing ? (
+            )}
             <Button
-              disabled={busy || composing || !!state.conflict}
-              onClick={() => void memory.save()}
+              variant="default"
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "未保存の入力を破棄して、保存されている内容を使いますか。",
+                  )
+                )
+                  memory.useSaved();
+              }}
             >
-              {state.operation === "unknown"
-                ? "保存結果を確認・再試行"
-                : state.operation === "saveFailed"
-                  ? "保存を再試行"
-                  : "保存"}
+              保存されている内容を使う
             </Button>
-          ) : (
-            <Button disabled={busy} onClick={memory.edit}>
-              {state.saved.body === null ? "メモを追加" : "編集"}
-            </Button>
-          )}
-          {(state.saved.body !== null || state.operation === "unknown") && (
-            <Button variant="default" disabled={busy} onClick={remove}>
-              {state.operation === "deleteFailed" ? "削除を再試行" : "削除"}
-            </Button>
-          )}
-        </Group>
-      </div>
+          </Group>
+        </Stack>
+      )}
+      <Group mt="sm">
+        {state.editing ? (
+          <Button
+            disabled={busy || composing || !!state.conflict}
+            onClick={() => void memory.save()}
+          >
+            {state.operation === "unknown"
+              ? "保存結果を確認・再試行"
+              : state.operation === "saveFailed"
+                ? "保存を再試行"
+                : "保存"}
+          </Button>
+        ) : (
+          <Button disabled={busy} onClick={memory.edit}>
+            {state.saved.body === null ? "メモを追加" : "編集"}
+          </Button>
+        )}
+        {(state.saved.body !== null || state.operation === "unknown") && (
+          <Button variant="default" disabled={busy} onClick={remove}>
+            {state.operation === "deleteFailed" ? "削除を再試行" : "削除"}
+          </Button>
+        )}
+      </Group>
       {messages[state.operation] && (
         <Text
           role={
