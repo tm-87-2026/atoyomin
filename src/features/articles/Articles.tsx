@@ -1,9 +1,25 @@
 import { ArticleDetail } from "./ArticleDetail";
-import { Button, Group, Stack, Table, Text, Title } from "@mantine/core";
-import { Component, type ReactNode, useState } from "react";
+import {
+  ActionIcon,
+  Button,
+  CloseButton,
+  Group,
+  Input,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { Component, type ReactNode, useRef, useState } from "react";
 import type { Access } from "../../lib/access";
 import { useResource } from "../../lib/useResource";
-import { loadArticles, safeArticleUrl } from "./articles";
+import {
+  articleSearchArgs,
+  loadArticles,
+  safeArticleUrl,
+  type ArticleSearch,
+} from "./articles";
 
 class ArticleBoundary extends Component<{
   children: ReactNode;
@@ -38,34 +54,45 @@ const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   timeStyle: "short",
 });
 
-function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
+function ArticlePage({
+  access,
+  page,
+  ascending,
+  change,
+  sort,
+  search,
+  selectedId,
+  select,
+}: PageProps & {
+  search: ArticleSearch;
+  selectedId: string | null;
+  select: (id: string | null) => void;
+}) {
   const { state, retry } = useResource(access, (signal) =>
-    loadArticles(access.client, signal, page, ascending),
+    loadArticles(access.client, signal, page, ascending, search),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   if (state.kind === "success" && selectedId !== null)
     return (
       <ArticleDetail
         article={state.data.items.find((item) => item.id === selectedId)}
-        onBack={() => setSelectedId(null)}
+        onBack={() => select(null)}
       />
     );
-  return (
-    <>
-      <Title order={1}>記事一覧</Title>
-      {state.kind !== "success" || !state.data.total ? (
-        <ArticleStatus state={state} onRetry={() => void retry()} />
-      ) : (
-        <ArticleTable
-          {...state.data}
-          page={page}
-          ascending={ascending}
-          change={change}
-          sort={sort}
-          select={setSelectedId}
-        />
-      )}
-    </>
+  return state.kind !== "success" || !state.data.total ? (
+    <ArticleStatus
+      state={state}
+      searching={Boolean(search.query || search.from || search.until)}
+      onRetry={() => void retry()}
+    />
+  ) : (
+    <ArticleTable
+      {...state.data}
+      page={page}
+      ascending={ascending}
+      change={change}
+      sort={sort}
+      select={select}
+    />
   );
 }
 
@@ -73,12 +100,14 @@ type PageData = Awaited<ReturnType<typeof loadArticles>>;
 export function ArticleStatus({
   state,
   onRetry,
+  searching = false,
 }: {
   state:
     | { kind: "loading" }
     | { kind: "error" }
     | { kind: "success"; data: PageData };
   onRetry: () => void;
+  searching?: boolean;
 }) {
   if (state.kind === "loading")
     return <Text role="status">記事を読み込んでいます。</Text>;
@@ -94,9 +123,14 @@ export function ArticleStatus({
   const { total } = state.data;
   if (!total)
     return (
-      <Text role="status">
-        記事はまだありません。LINEのトークに保存したい記事のURLを送ってください。
-      </Text>
+      <div role="status">
+        {searching && <Text>全0件</Text>}
+        <Text>
+          {searching
+            ? "条件に一致する記事はありません。"
+            : "記事はまだありません。LINEのトークに保存したい記事のURLを送ってください。"}
+        </Text>
+      </div>
     );
   return null;
 }
@@ -111,7 +145,12 @@ function ArticleTable({
   select,
 }: PageData & Omit<PageProps, "access"> & { select: (id: string) => void }) {
   if (!items.length)
-    return <Button onClick={() => change(1)}>最初のページに戻る</Button>;
+    return (
+      <Group>
+        <Text role="status">全{total}件</Text>
+        <Button onClick={() => change(1)}>最初のページに戻る</Button>
+      </Group>
+    );
   return (
     <Stack>
       <Group justify="space-between">
@@ -123,11 +162,15 @@ function ArticleTable({
         </Button>
       </Group>
       <Table.ScrollContainer minWidth={600} className="table-container">
-        <Table striped highlightOnHover>
+        <Table layout="fixed" striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th scope="col">タイトル</Table.Th>
-              <Table.Th scope="col">保存日付</Table.Th>
+              <Table.Th scope="col" className="article-title-column">
+                タイトル
+              </Table.Th>
+              <Table.Th scope="col" className="article-date-column">
+                保存日付
+              </Table.Th>
               <Table.Th scope="col">URL</Table.Th>
             </Table.Tr>
           </Table.Thead>
@@ -184,17 +227,268 @@ function ArticleTable({
   );
 }
 
+const emptySearch = { query: "", from: "", until: "" };
+type SearchDraft = typeof emptySearch;
+
+function normalizeDate(value: string) {
+  return value.trim().replaceAll("/", "-");
+}
+
+function SearchDateInput({
+  label,
+  value,
+  dateError,
+  edit,
+}: {
+  label: string;
+  value: string;
+  dateError: string;
+  edit: (next: string) => void;
+}) {
+  const calendar = useRef<HTMLInputElement>(null);
+  const calendarDate = normalizeDate(value);
+  return (
+    <Input
+      className="article-search-date"
+      withAria={false}
+      aria-label={label}
+      aria-invalid={dateError ? true : undefined}
+      aria-describedby={dateError ? "article-search-date-error" : undefined}
+      error={Boolean(dateError)}
+      placeholder="YYYY-MM-DD"
+      value={value}
+      rightSectionPointerEvents="auto"
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        if (!/^\s*\d{5}/.test(next)) edit(next);
+      }}
+      rightSection={
+        <>
+          <input
+            className="article-search-calendar"
+            type="date"
+            aria-hidden="true"
+            tabIndex={-1}
+            min="0001-01-01"
+            max="9999-12-31"
+            ref={calendar}
+            onPointerDown={(event) => {
+              event.currentTarget.value = calendarDate;
+            }}
+            onChange={(event) => edit(event.currentTarget.value)}
+          />
+          <ActionIcon
+            type="button"
+            aria-label={`${label}のカレンダーを開く`}
+            variant="subtle"
+            color="gray"
+            onClick={() => {
+              const input = calendar.current;
+              if (!input) return;
+              input.value = calendarDate;
+              input.showPicker?.();
+            }}
+          >
+            <span className="article-search-calendar-icon" aria-hidden="true" />
+          </ActionIcon>
+        </>
+      }
+    />
+  );
+}
+
+function ArticleSearchForm({
+  draft,
+  dateError,
+  edit,
+  apply,
+  clear,
+}: {
+  draft: SearchDraft;
+  dateError: string;
+  edit: (next: SearchDraft) => void;
+  apply: () => void;
+  clear: () => void;
+}) {
+  return (
+    <form
+      className="article-search"
+      role="search"
+      aria-label="保存記事の検索"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply();
+      }}
+    >
+      <Stack gap="sm">
+        <TextInput
+          className="article-search-keyword"
+          type="search"
+          label="タイトル・URL"
+          value={draft.query}
+          onChange={(event) =>
+            edit({ ...draft, query: event.currentTarget.value })
+          }
+        />
+        <fieldset
+          className="article-search-period"
+          aria-describedby="article-search-period-hint"
+        >
+          <Text component="legend" size="sm" fw={500}>
+            保存期間
+          </Text>
+          <Group gap={6}>
+            <SearchDateInput
+              label="開始日"
+              value={draft.from}
+              dateError={dateError}
+              edit={(from) => edit({ ...draft, from })}
+            />
+            <span aria-hidden="true">〜</span>
+            <SearchDateInput
+              label="終了日"
+              value={draft.until}
+              dateError={dateError}
+              edit={(until) => edit({ ...draft, until })}
+            />
+          </Group>
+          <Text id="article-search-period-hint" size="xs" c="#536259" mt={4}>
+            どちらか一方だけでも指定できます
+          </Text>
+          {dateError && (
+            <Text id="article-search-date-error" c="red" role="alert" mt={4}>
+              {dateError}
+            </Text>
+          )}
+        </fieldset>
+        <Group gap="sm">
+          <Button type="submit">検索</Button>
+          <Button type="button" variant="default" onClick={clear}>
+            条件を解除
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+function AppliedSearch({
+  search,
+  remove,
+}: {
+  search: SearchDraft;
+  remove: (field: keyof SearchDraft) => void;
+}) {
+  const conditions = [
+    { field: "query", label: "キーワード", suffix: "" },
+    { field: "from", label: "開始日", suffix: " 以降" },
+    { field: "until", label: "終了日", suffix: " 以前" },
+  ] as const;
+  const applied = conditions.filter(({ field }) => search[field]);
+  if (!applied.length) return null;
+  return (
+    <Group
+      gap={6}
+      align="flex-start"
+      role="group"
+      aria-label="適用中の検索条件"
+    >
+      {applied.map(({ field, label, suffix }) => (
+        <span className="article-search-condition" key={field}>
+          <span>
+            {field === "query" && `${label} `}
+            {search[field]}
+            {suffix}
+          </span>
+          <CloseButton
+            aria-label={`${label}の条件を解除`}
+            variant="transparent"
+            size="sm"
+            onClick={() => remove(field)}
+          />
+        </span>
+      ))}
+    </Group>
+  );
+}
+
 export function Articles({ access }: { access: Access }) {
   const [ascending, setAscending] = useState(false);
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useState(emptySearch);
+  const [search, setSearch] = useState(emptySearch);
+  const [dateError, setDateError] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  function apply() {
+    const next = {
+      query: draft.query.trim(),
+      from: normalizeDate(draft.from),
+      until: normalizeDate(draft.until),
+    };
+    try {
+      articleSearchArgs(next);
+    } catch (error) {
+      setDateError(
+        error instanceof Error
+          ? error.message
+          : "有効な日付を入力してください。",
+      );
+      return;
+    }
+    setDateError("");
+    setSearch(next);
+    setPage(1);
+  }
+
+  function clear() {
+    setDateError("");
+    setDraft(emptySearch);
+    setSearch(emptySearch);
+    setPage(1);
+  }
+
+  function remove(field: keyof SearchDraft) {
+    if (field !== "query") setDateError("");
+    setDraft((current) => ({ ...current, [field]: "" }));
+    setSearch((current) => ({ ...current, [field]: "" }));
+    setPage(1);
+  }
+
   return (
-    <ArticleBoundary key={attempt} retry={() => setAttempt((n) => n + 1)}>
+    <ArticleBoundary
+      key={attempt}
+      retry={() => {
+        setSelectedId(null);
+        setAttempt((n) => n + 1);
+      }}
+    >
+      {selectedId === null && (
+        <>
+          <Title order={1}>記事一覧</Title>
+          <ArticleSearchForm
+            draft={draft}
+            dateError={dateError}
+            edit={(next) => {
+              if (next.from !== draft.from || next.until !== draft.until)
+                setDateError("");
+              setDraft(next);
+            }}
+            apply={apply}
+            clear={clear}
+          />
+          <AppliedSearch search={search} remove={remove} />
+        </>
+      )}
       <ArticlePage
-        key={page + "-" + ascending}
+        key={JSON.stringify([page, ascending, search])}
         access={access}
         page={page}
         ascending={ascending}
+        search={search}
+        selectedId={selectedId}
+        select={setSelectedId}
         change={setPage}
         sort={() => {
           setAscending((value) => !value);

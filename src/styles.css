@@ -35,6 +35,115 @@ main {
   overflow-wrap: anywhere;
 }
 
+.article-search,
+.table-container {
+  --article-date-column-width: 10rem;
+}
+
+.article-title-column {
+  width: 50%;
+}
+
+.article-date-column {
+  width: var(--article-date-column-width);
+}
+
+.article-search {
+  padding: clamp(8px, 3vw, 16px);
+  border: 1px solid #d9e2dc;
+  border-radius: 10px;
+  background: #f7f9f8;
+}
+
+@media (min-width: 720px) {
+  .article-search-keyword {
+    /* 左右の余白が等しいため、中央から保存日付列とURL見出しの内側の余白を足す。 */
+    width: calc(
+      50% + var(--article-date-column-width) + var(--mantine-spacing-xs)
+    );
+  }
+}
+
+.article-search-period {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.article-search-period legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.article-search-date {
+  width: 9rem;
+  max-width: 100%;
+}
+
+.article-search-calendar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Safariのネイティブな日付選択にアイコン上のタップを届ける。 */
+@supports selector(::-webkit-calendar-picker-indicator) or
+  (-webkit-touch-callout: none) {
+  .article-search-calendar {
+    z-index: 1;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+}
+
+.article-search-calendar::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.article-search-calendar-icon {
+  width: 14px;
+  height: 13px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) 0 3px / 100% 1px
+    no-repeat;
+}
+
+.article-search-condition {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding-inline: 0.625rem 0.125rem;
+  border-radius: 1rem;
+  background: #e7f4ea;
+  color: #20552d;
+  font-size: 0.75rem;
+}
+
+.article-search-condition > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.article-search-condition > button {
+  flex-shrink: 0;
+  color: inherit;
+}
+
 .member {
   padding-block: 0.75rem;
   border-bottom: 1px solid #dce7df;

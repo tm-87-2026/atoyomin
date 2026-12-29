@@ -31,8 +31,12 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function open(t, path = "/") {
-  const page = await browser.newPage({ serviceWorkers: "block" });
+async function open(t, path = "/", { hasTouch = false } = {}) {
+  const page = await browser.newPage({
+    hasTouch,
+    serviceWorkers: "block",
+    timezoneId: "UTC",
+  });
   t.after(() => page.close());
   page.setDefaultTimeout(8000);
   const user = { id: "test-user" };
@@ -369,4 +373,430 @@ test("本人の記事詳細から一覧に戻れ、非表示時は詳細も破�
   await page.getByText("ログイン状態を確認しています。").waitFor();
   assert.equal(await page.getByText(article.title).count(), 0);
   assert.equal(await page.locator("a[href='https://example.org/']").count(), 0);
+});
+
+async function search(page, query) {
+  const input = page.getByRole("searchbox", { name: "タイトル・URL" });
+  await input.fill(query);
+  await input.press("Enter");
+}
+
+test("キーワード欄はURL見出しの文字に揃い、狭い画面では日付欄が折り返す", async (t) => {
+  const { page } = await open(t);
+  const form = page.getByRole("search", { name: "保存記事の検索" });
+  const query = form.getByRole("searchbox", { name: "タイトル・URL" });
+  const period = form.getByRole("group", { name: "保存期間" });
+  const from = period.getByLabel("開始日", { exact: true });
+  const until = period.getByLabel("終了日", { exact: true });
+  const dateColumn = page.getByRole("columnheader", { name: "保存日付" });
+  await dateColumn.waitFor();
+  const urlColumn = page.getByRole("columnheader", {
+    name: "URL",
+    exact: true,
+  });
+  await urlColumn.waitFor();
+  await period.getByText("どちらか一方だけでも指定できます").waitFor();
+  assert.deepEqual(
+    await form.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopStyle, style.backgroundColor];
+    }),
+    ["solid", "rgb(247, 249, 248)"],
+  );
+  let previousWidth = 0;
+  for (const width of [720, 900, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const input = await query.boundingBox();
+    const urlTextLeft = await urlColumn.evaluate((heading) => {
+      const text = document.createRange();
+      text.selectNodeContents(heading);
+      return text.getBoundingClientRect().left;
+    });
+    const start = await from.boundingBox();
+    const end = await until.boundingBox();
+    assert.ok(input.width > previousWidth);
+    assert.ok(Math.abs(urlTextLeft - (input.x + input.width)) < 0.1);
+    assert.ok(input.y + input.height < start.y);
+    assert.equal(start.y, end.y);
+    previousWidth = input.width;
+  }
+  for (const width of [440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const input = await query.boundingBox();
+    const start = await from.boundingBox();
+    const end = await until.boundingBox();
+    const available = await form.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return (
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight)
+      );
+    });
+    assert.ok(Math.abs(input.width - available) < 1);
+    if (width === 440) assert.equal(start.y, end.y);
+    else assert.ok(start.y < end.y);
+  }
+});
+
+test("年の5桁目を手入力できず、不完全な日付は検索せず、片側指定を受け付ける", async (t) => {
+  const { page, button, handlers, article } = await open(t);
+  const requests = [];
+  handlers.search_my_articles = (request) => {
+    requests.push(request.postDataJSON());
+    return { items: [], total: 0 };
+  };
+  const from = page.getByLabel("開始日", { exact: true });
+  const until = page.getByLabel("終了日", { exact: true });
+  await button(article.title).waitFor();
+  await from.pressSequentially("20265");
+  assert.equal(await from.inputValue(), "2026");
+  await button("検索").click();
+  await page.getByText(/有効な日付/).waitFor();
+  assert.equal(await from.getAttribute("aria-invalid"), "true");
+  await from.press("End");
+  await from.pressSequentially("/02/29");
+  assert.equal(await from.inputValue(), "2026/02/29");
+  await button("検索").click();
+  await page.getByText(/有効な日付/).waitFor();
+  assert.equal(requests.length, 0);
+  assert.equal(await button(article.title).count(), 1);
+  await from.press("End");
+  await from.press("Backspace");
+  await from.pressSequentially("8");
+  assert.equal(await from.inputValue(), "2026/02/28");
+  await from.press("Enter");
+  await page.getByText("全0件", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByText("2026-02-28 以降", { exact: true }).count(),
+    1,
+  );
+  await button("条件を解除").click();
+  await button(article.title).waitFor();
+  await until.fill("2026-02-28");
+  await button("検索").click();
+  await page.getByText("全0件", { exact: true }).waitFor();
+  assert.deepEqual(requests, [
+    { p_page: 1, p_ascending: false, p_from: "2026-02-28T00:00:00.000Z" },
+    { p_page: 1, p_ascending: false, p_until: "2026-03-01T00:00:00.000Z" },
+  ]);
+});
+
+test("適用済みの条件を個別に解除し、残る条件での記事と件数に更新する", async (t) => {
+  const { page, button, handlers, article } = await open(t);
+  const requests = [];
+  const matches = Array.from({ length: 3 }, (_, index) => ({
+    ...article,
+    id: String(index + 1),
+    title: "一致 " + (index + 1),
+  }));
+  handlers.search_my_articles = (request) => {
+    requests.push(request.postDataJSON());
+    const total = requests.length;
+    return { items: matches.slice(0, total), total };
+  };
+  const from = page.getByLabel("開始日", { exact: true });
+  const until = page.getByLabel("終了日", { exact: true });
+  const query = page.getByRole("searchbox", { name: "タイトル・URL" });
+  await button(article.title).waitFor();
+  await from.fill("2026-01-01");
+  await until.fill("2026-02-01");
+  await search(page, " 一致 ");
+  await page.getByText("全1件中 1–1件").waitFor();
+  const applied = page.getByRole("group", { name: "適用中の検索条件" });
+  assert.equal(
+    await applied.getByText("キーワード 一致", { exact: true }).count(),
+    1,
+  );
+  const startTag = await applied
+    .getByText("2026-01-01 以降", { exact: true })
+    .boundingBox();
+  const endTag = await applied
+    .getByText("2026-02-01 以前", { exact: true })
+    .boundingBox();
+  assert.equal(startTag.y, endTag.y);
+  await from.fill("2026-03-01");
+  await button("キーワードの条件を解除").click();
+  await page.getByText("全2件中 1–2件").waitFor();
+  assert.equal(await button("一致 2").count(), 1);
+  assert.equal(await query.inputValue(), "");
+  assert.equal(await from.inputValue(), "2026-03-01");
+  await button("終了日の条件を解除").click();
+  await page.getByText("全3件中 1–3件").waitFor();
+  assert.equal(await button("一致 3").count(), 1);
+  assert.equal(await until.inputValue(), "");
+  await button("開始日の条件を解除").click();
+  await button(article.title).waitFor();
+  assert.equal(await from.inputValue(), "");
+  assert.equal(await button("開始日の条件を解除").count(), 0);
+  assert.deepEqual(requests, [
+    {
+      p_page: 1,
+      p_ascending: false,
+      p_query: "一致",
+      p_from: "2026-01-01T00:00:00.000Z",
+      p_until: "2026-02-02T00:00:00.000Z",
+    },
+    {
+      p_page: 1,
+      p_ascending: false,
+      p_from: "2026-01-01T00:00:00.000Z",
+      p_until: "2026-02-02T00:00:00.000Z",
+    },
+    { p_page: 1, p_ascending: false, p_from: "2026-01-01T00:00:00.000Z" },
+  ]);
+});
+
+test("マウス・キーボードで開いたカレンダーから日付を選び検索できる", async (t) => {
+  const { page, button, handlers, article } = await open(t);
+  const requests = [];
+  handlers.search_my_articles = (request) => {
+    requests.push(request.postDataJSON());
+    return { items: [], total: 0 };
+  };
+  await button(article.title).waitFor();
+  const from = page.getByLabel("開始日", { exact: true });
+  const until = page.getByLabel("終了日", { exact: true });
+  await from.fill("2026/02/26");
+  const { x, y, width, height } =
+    await button("開始日のカレンダーを開く").boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  assert.equal(await from.inputValue(), "2026-02-27");
+  await until.fill("2026-02-27");
+  await until.press("Tab");
+  assert.equal(
+    await button("終了日のカレンダーを開く").evaluate(
+      (el) => el === document.activeElement,
+    ),
+    true,
+  );
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  assert.equal(await until.inputValue(), "2026-02-28");
+  await button("検索").click();
+  await page.getByText("全0件", { exact: true }).waitFor();
+  assert.deepEqual(requests, [
+    {
+      p_page: 1,
+      p_ascending: false,
+      p_from: "2026-02-27T00:00:00.000Z",
+      p_until: "2026-03-01T00:00:00.000Z",
+    },
+  ]);
+});
+
+test("showPickerなしでも、カレンダーアイコンをタップして日付を選び検索できる", async (t) => {
+  const { page, button, handlers, article } = await open(t, "/", {
+    hasTouch: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests = [];
+  handlers.search_my_articles = (request) => {
+    requests.push(request.postDataJSON());
+    return { items: [], total: 0 };
+  };
+  await button(article.title).waitFor();
+  await page.evaluate(() => {
+    delete HTMLInputElement.prototype.showPicker;
+  });
+  const from = page.getByLabel("開始日", { exact: true });
+  await from.fill("2026/02/26");
+  const icon = page.getByLabel("開始日のカレンダーを開く", { exact: true });
+  const { x, y, width, height } = await icon.boundingBox();
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  assert.equal(await from.inputValue(), "2026-02-27");
+  await button("検索").click();
+  await page.getByText("全0件", { exact: true }).waitFor();
+  assert.deepEqual(requests, [
+    { p_page: 1, p_ascending: false, p_from: "2026-02-27T00:00:00.000Z" },
+  ]);
+});
+
+test("検索条件でページを移動し、詳細から同じページへ戻り、並び順と解除を反映する", async (t) => {
+  const { page, button, handlers, article } = await open(t);
+  const requests = [];
+  const matches = Array.from({ length: 21 }, (_, index) => ({
+    ...article,
+    id: String(index + 1),
+    title: "一致 " + (index + 1),
+  }));
+  handlers.search_my_articles = (request) => {
+    const args = request.postDataJSON();
+    requests.push(args);
+    const start = (args.p_page - 1) * 20;
+    const ordered = args.p_ascending ? matches : matches.toReversed();
+    return { items: ordered.slice(start, start + 20), total: matches.length };
+  };
+  const query = page.getByRole("searchbox", { name: "タイトル・URL" });
+  await query.fill(" 一致 ");
+  await page.getByLabel("開始日", { exact: true }).fill("2026-01-01");
+  await page.getByLabel("終了日", { exact: true }).fill("2026-01-02");
+  await button(article.title).waitFor();
+  assert.equal(requests.length, 0);
+  await query.press("Enter");
+  await page.getByText("全21件中 1–20件").waitFor();
+  assert.equal(await button("一致 21").count(), 1);
+  await button("次へ").click();
+  await page.getByText("全21件中 21–21件").waitFor();
+  await button("一致 1").click();
+  await page.getByRole("heading", { name: "一致 1" }).waitFor();
+  await button("← 記事一覧に戻る").click();
+  await page.getByText("全21件中 21–21件").waitFor();
+  assert.equal(await query.inputValue(), " 一致 ");
+  await page.getByLabel("開始日", { exact: true }).fill("2026-01-03");
+  await button("検索").click();
+  await page.getByText(/開始日は終了日以前の日付/).waitFor();
+  await page.getByText("全21件中 21–21件").waitFor();
+  assert.equal(requests.length, 2);
+  await page.getByLabel("開始日", { exact: true }).fill("2026-01-01");
+  await query.fill("未適用");
+  await button("保存日: 新しい順（切り替え）").click();
+  await page.getByText("全21件中 1–20件").waitFor();
+  assert.equal(await button("一致 21").count(), 0);
+  assert.equal(await query.inputValue(), "未適用");
+  assert.deepEqual(requests, [
+    {
+      p_page: 1,
+      p_ascending: false,
+      p_query: "一致",
+      p_from: "2026-01-01T00:00:00.000Z",
+      p_until: "2026-01-03T00:00:00.000Z",
+    },
+    {
+      p_page: 2,
+      p_ascending: false,
+      p_query: "一致",
+      p_from: "2026-01-01T00:00:00.000Z",
+      p_until: "2026-01-03T00:00:00.000Z",
+    },
+    {
+      p_page: 1,
+      p_ascending: true,
+      p_query: "一致",
+      p_from: "2026-01-01T00:00:00.000Z",
+      p_until: "2026-01-03T00:00:00.000Z",
+    },
+  ]);
+  const lists = [];
+  handlers.list_my_articles = (request) => {
+    lists.push(request.postDataJSON());
+    return { items: [article], total: 1 };
+  };
+  await button("条件を解除").click();
+  await button(article.title).waitFor();
+  assert.deepEqual(lists, [{ p_page: 1, p_ascending: true }]);
+  assert.equal(await query.inputValue(), "");
+  assert.equal(
+    await page.getByLabel("開始日", { exact: true }).inputValue(),
+    "",
+  );
+  assert.equal(
+    await page.getByLabel("終了日", { exact: true }).inputValue(),
+    "",
+  );
+});
+
+test("検索中、条件エラー、取得エラー、同じ条件での再試行と0件を区別する", async (t) => {
+  const { page, button, handlers, article } = await open(t);
+  const requests = [];
+  const pending = Promise.withResolvers();
+  handlers.search_my_articles = (request) => {
+    requests.push(request.postDataJSON());
+    return requests.length === 1 ? pending.promise : { items: [], total: 0 };
+  };
+  await button(article.title).waitFor();
+  await page.getByLabel("開始日", { exact: true }).fill("2026-01-02");
+  await page.getByLabel("終了日", { exact: true }).fill("2026-01-01");
+  await button("検索").click();
+  await page.getByText(/開始日は終了日以前の日付/).waitFor();
+  assert.equal(await button(article.title).count(), 1);
+  assert.equal(requests.length, 0);
+  await page.getByLabel("開始日", { exact: true }).fill("");
+  await search(page, "該当なし");
+  await page.getByText("記事を読み込んでいます。").waitFor();
+  assert.equal(await button(article.title).count(), 0);
+  assert.equal(await button("検索").isEnabled(), true);
+  pending.resolve(new Error("fixture"));
+  await page.getByText(/記事を取得できません/).waitFor();
+  await button("再試行").click();
+  await page.getByText("条件に一致する記事はありません。").waitFor();
+  assert.equal(await page.getByText(/記事はまだありません/).count(), 0);
+  assert.deepEqual(
+    requests,
+    Array.from({ length: 2 }, () => ({
+      p_page: 1,
+      p_ascending: false,
+      p_query: "該当なし",
+      p_until: "2026-01-02T00:00:00.000Z",
+    })),
+  );
+  await button("条件を解除").click();
+  await button(article.title).waitFor();
+});
+
+test("前の検索が遅れても破棄し、検索結果を再照合中と紐付け解除後に隠す", async (t) => {
+  const { page, button, handlers, account, article } = await open(t);
+  const sent = Promise.withResolvers();
+  const old = Promise.withResolvers();
+  const replied = Promise.withResolvers();
+  const current = { ...article, title: "最新の検索結果" };
+  let searches = 0;
+  handlers.search_my_articles = async (request) => {
+    searches++;
+    if (request.postDataJSON().p_query === "前の条件") {
+      sent.resolve();
+      await old.promise;
+      replied.resolve();
+      return { items: [article], total: 1 };
+    }
+    return { items: [current], total: 1 };
+  };
+  await button(article.title).waitFor();
+  await search(page, "前の条件");
+  await sent.promise;
+  const cancelled = page.waitForEvent("requestfailed", {
+    predicate: (request) =>
+      request.url().endsWith("/search_my_articles") &&
+      request.postDataJSON()?.p_query === "前の条件",
+  });
+  await search(page, "新しい条件");
+  await cancelled;
+  await button(current.title).waitFor();
+  old.resolve();
+  await replied.promise;
+  assert.equal(await button(article.title).count(), 0);
+  await page.getByText("全1件中 1–1件").waitFor();
+  await hide(page, true);
+  await page.getByText("ログイン状態を確認しています。").waitFor();
+  const checking = Promise.withResolvers();
+  handlers.get_my_account = () => checking.promise;
+  await hide(page, false);
+  assert.equal(await button(current.title).count(), 0);
+  assert.equal(await page.getByText(/全1件中/).count(), 0);
+  account.link_id = null;
+  checking.resolve([account]);
+  await page.getByText(/LINEとの紐付けが必要/).waitFor();
+  assert.equal(await button(current.title).count(), 0);
+  assert.equal(await page.getByText(/全1件中/).count(), 0);
+  assert.equal(searches, 2);
+});
+
+test("定期照合で解除を検知したら検索記事と件数を隠す", async (t) => {
+  const { page, button, handlers, account, article } = await open(t);
+  const matched = { ...article, title: "解除前の検索結果" };
+  handlers.search_my_articles = () => ({ items: [matched], total: 1 });
+  await button(article.title).waitFor();
+  await search(page, "解除前");
+  await button(matched.title).waitFor();
+  await page.getByText("全1件中 1–1件").waitFor();
+  account.link_id = null;
+  await page.clock.fastForward(5000);
+  await page.getByText(/LINEとの紐付けが必要/).waitFor();
+  assert.equal(await button(matched.title).count(), 0);
+  assert.equal(await page.getByText(/全1件中/).count(), 0);
 });

@@ -111,6 +111,16 @@ export type Database = {
         };
         Returns: boolean;
       };
+      search_my_articles: {
+        Args: {
+          p_ascending: boolean;
+          p_from?: string;
+          p_page: number;
+          p_query?: string;
+          p_until?: string;
+        };
+        Returns: Json;
+      };
       set_line_token: {
         Args: { p_attempt_id: string; p_sender: string; p_token_hash: string };
         Returns: boolean;

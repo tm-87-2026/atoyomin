@@ -6,6 +6,56 @@ export type Article = {
   url: string;
 };
 
+export type ArticleSearch = {
+  query?: string;
+  from?: string;
+  until?: string;
+};
+
+function localDay(value: string) {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!parts) throw new Error("有効な日付を入力してください。");
+  const [, year, month, day] = parts.map(Number);
+  const date = new Date(0);
+  date.setHours(0, 0, 0, 0);
+  date.setFullYear(year, month - 1, day);
+  if (
+    year < 1 ||
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  )
+    throw new Error("有効な日付を入力してください。");
+  return date;
+}
+
+function databaseTimestamp(date: Date) {
+  const timestamp = date.toISOString();
+  // 端末では年4桁の暦日でも、UTCへの変換や翌日への繰り上がりで境界をまたぐ。
+  if (timestamp.startsWith("0000-"))
+    return `0001${timestamp.slice(4).replace("T", " ")} BC`;
+  if (timestamp.startsWith("+")) return timestamp.slice(1).replace(/^0+/, "");
+  return timestamp;
+}
+
+export function articleSearchArgs({ query, from, until }: ArticleSearch) {
+  const start = from ? localDay(from) : undefined;
+  const end = until ? localDay(until) : undefined;
+  if (start && end && start > end)
+    throw new Error("開始日は終了日以前の日付を入力してください。");
+  if (end) {
+    // 翌日の午前0時は、夏時間の切り替え日には24時間後と一致しない。
+    end.setDate(end.getDate() + 1);
+    end.setHours(0, 0, 0, 0);
+  }
+  const text = query?.trim();
+  return {
+    ...(text ? { p_query: text } : {}),
+    ...(start ? { p_from: databaseTimestamp(start) } : {}),
+    ...(end ? { p_until: databaseTimestamp(end) } : {}),
+  };
+}
+
 export function safeArticleUrl(value: string): string | undefined {
   try {
     const url = new URL(value);
@@ -26,10 +76,14 @@ export async function loadArticles(
   signal: AbortSignal,
   page: number,
   ascending: boolean,
+  search: ArticleSearch = {},
 ) {
-  const { data, error } = await client
-    .rpc("list_my_articles", { p_page: page, p_ascending: ascending })
-    .abortSignal(signal);
+  const pagination = { p_page: page, p_ascending: ascending };
+  const filters = articleSearchArgs(search);
+  const request = Object.keys(filters).length
+    ? client.rpc("search_my_articles", { ...pagination, ...filters })
+    : client.rpc("list_my_articles", pagination);
+  const { data, error } = await request.abortSignal(signal);
   if (
     error ||
     !data ||
