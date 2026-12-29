@@ -48,7 +48,7 @@ Supabaseのスキーマ変更はDashboardで直接変更せず、`supabase/migra
    pnpm supabase link --project-ref <project-ref>
    ```
 
-2. 共有環境へ変更を適用する場合は、[反映前の確認と反映順](line-link.md#反映前の確認)に従い、対象のマイグレーションと接続先を照合します。利用者登録だけの場合はリンクまでで止めます。
+2. PRプレビューに必要なDB変更は、[プレビュー向けDBマイグレーションのSkill](../../.agents/skills/preview-db-migrations/SKILL.md)に従い、配信済みの版と接続先を照合して適用の要否を判断します。LINEの設定と動作確認は[反映前の確認と反映順](line-link.md#反映前の確認)に従います。利用者登録だけの場合はリンクまでで止めます。
 3. 登録した管理者でログインし、管理者画面の「接続確認」で接続結果を確認します。
 
 ローカルのSupabaseスタックを使う場合はDocker互換ランタイムを起動してから`pnpm supabase start`を実行します。マイグレーションを最初から検証するには`pnpm supabase db reset`を使います。
