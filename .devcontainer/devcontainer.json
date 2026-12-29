@@ -16,12 +16,8 @@
     },
     "ghcr.io/devcontainers/features/docker-in-docker:4": {}
   },
-  "forwardPorts": [
-    5173
-  ],
-  "mounts": [
-    "source=atoyomin-codex-data,target=/home/node/.codex,type=volume"
-  ],
+  "forwardPorts": [5173],
+  "mounts": ["source=atoyomin-codex-data,target=/home/node/.codex,type=volume"],
   "portsAttributes": {
     "5173": {
       "label": "Vite development server",

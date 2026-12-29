@@ -1,0 +1,14 @@
+# pnpmとDev Containersが生成するロックファイル
+/pnpm-lock.yaml
+/.devcontainer/devcontainer-lock.json
+
+# 会話の監査ログ・復元記録と更新処理の中間データ
+/docs/audit/
+/.codex/audit-staging/
+
+# LINE WebhookのDeno整形タスクが確認する範囲
+/supabase/functions/line-webhook/
+/tools/line/
+
+# 外部参照資料とその取得・更新手順
+/references/

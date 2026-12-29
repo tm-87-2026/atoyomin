@@ -13,6 +13,7 @@ description: "Create, update, or review Architecture Decision Records (ADRs). Us
 - 新規ADRは、既存の連番とファイル名の規約に従う。規約がない場合は、連番と判断を表すファイル名を使う。まず `Proposed` とし、決定権者が明確に承認した場合だけ `Accepted` に変更する。
 - 見出しは次の4つだけにする。独自の見出しは増やさない。
 
+  <!-- prettier-ignore -->
   ```md
   ## Status
   ## Context

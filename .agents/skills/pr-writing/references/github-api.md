@@ -12,13 +12,13 @@
 
 以下は`bash tools/gh.sh`に続けて指定し、`--repo`には対象の`owner/name`を渡す。
 
-| 確認する情報 | コマンド |
-| --- | --- |
-| Issueの要求・完了条件 | `issue view <番号> --repo <owner/name>` |
+| 確認する情報                 | コマンド                                                          |
+| ---------------------------- | ----------------------------------------------------------------- |
+| Issueの要求・完了条件        | `issue view <番号> --repo <owner/name>`                           |
 | PRのタイトル・本文・head SHA | `pr view <番号> --repo <owner/name> --json title,body,headRefOid` |
-| PRの会話・レビュー | `pr view <番号> --repo <owner/name> --comments` |
-| PR全体の差分 | `pr diff <番号> --repo <owner/name>` |
-| PRのチェック結果 | `pr checks <番号> --repo <owner/name>` |
+| PRの会話・レビュー           | `pr view <番号> --repo <owner/name> --comments`                   |
+| PR全体の差分                 | `pr diff <番号> --repo <owner/name>`                              |
+| PRのチェック結果             | `pr checks <番号> --repo <owner/name>`                            |
 
 レビューのインラインコメントなど標準コマンドで足りない情報は、`api`でREST APIまたはGraphQL APIを呼び出して補う。必要なコメントを省略したまま判断しない。
 

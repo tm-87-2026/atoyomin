@@ -23,14 +23,14 @@ description: "元リポジトリからGitHub Issueの作業環境を準備する
 
 Issueのラベルから次の対応表でprefixを選び、ブランチ名を `<prefix>/<Issue番号>` とする。
 
-| Issueラベル | prefix |
-| --- | --- |
-| `environment` | `env` |
-| `documentation` | `docs` |
-| `kaizen` | `kaizen` |
-| `refactor` | `refactor` |
-| `feature` | `feat` |
-| `fix` | `fix` |
+| Issueラベル     | prefix     |
+| --------------- | ---------- |
+| `environment`   | `env`      |
+| `documentation` | `docs`     |
+| `kaizen`        | `kaizen`   |
+| `refactor`      | `refactor` |
+| `feature`       | `feat`     |
+| `fix`           | `fix`      |
 
 ## 「#番号に着手する」
 
