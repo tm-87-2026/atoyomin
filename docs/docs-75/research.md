@@ -48,13 +48,13 @@ URL先の公開HTMLにメタ情報があれば別途取得できる可能性が�
 
 2026-12-03（日本時間）、指定された47NEWSの記事と北海道新聞デジタルの記事について、ブラウザ相当のUser-Agentを指定したHTTP GETで公開HTMLを取得した。両方ともHTTP 200だった。記事URL・タイトル・本文の値は既存の記録方針に従い転記しない。以下の表は取得時点のHTML上の各項目の有無と候補を示し、将来や他の記事での取得を保証しない。
 
-| 項目 | 47NEWSの記事 | 北海道新聞デジタルの記事 |
-| --- | --- | --- |
-| タイトル | `og:title` とJSON-LDの `headline` を確認 | `og:title` とJSON-LDの `headline` を確認。前者はサイト名を含む |
-| 提供元の候補 | JSON-LDの `publisher.name` は47NEWS、`author.name` は北海道新聞 | JSON-LDの `publisher.name` と `author.name` は北海道新聞デジタル。別の `dataLayer` に `newsSource` として共同通信を確認 |
-| 日時 | JSON-LDの `datePublished` と `dateModified` を確認。両方にタイムゾーンあり | JSON-LDの `datePublished` と `dateModified` を確認。両方にタイムゾーンあり |
-| ジャンルの候補 | JSON-LDのパンくずに「スポーツ」「プロ野球」を確認 | JSON-LDの `keywords` に複数の分類語を確認。記事固有のジャンルとは限らない |
-| 画像 | `og:image` とJSON-LDの `image` を確認 | `og:image` とJSON-LDの `image` を確認 |
+| 項目           | 47NEWSの記事                                                               | 北海道新聞デジタルの記事                                                                                                |
+| -------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| タイトル       | `og:title` とJSON-LDの `headline` を確認                                   | `og:title` とJSON-LDの `headline` を確認。前者はサイト名を含む                                                          |
+| 提供元の候補   | JSON-LDの `publisher.name` は47NEWS、`author.name` は北海道新聞            | JSON-LDの `publisher.name` と `author.name` は北海道新聞デジタル。別の `dataLayer` に `newsSource` として共同通信を確認 |
+| 日時           | JSON-LDの `datePublished` と `dateModified` を確認。両方にタイムゾーンあり | JSON-LDの `datePublished` と `dateModified` を確認。両方にタイムゾーンあり                                              |
+| ジャンルの候補 | JSON-LDのパンくずに「スポーツ」「プロ野球」を確認                          | JSON-LDの `keywords` に複数の分類語を確認。記事固有のジャンルとは限らない                                               |
+| 画像           | `og:image` とJSON-LDの `image` を確認                                      | `og:image` とJSON-LDの `image` を確認                                                                                   |
 
 JSON-LDはHTML内に構造化データを記述する形式で、パンくずはサイト内の階層を示す。北海道新聞の記事には有料部分を示す構造化データもあったが、今回確認したメタ情報は取得したHTML内にあった。取得できたことは本文の利用権限や、認証・アクセス制限を回避する許可を意味しない。配信元やジャンルの候補は表記の存在を確認したもので、その意味の正確性や他記事での一貫性は未検証である。
 

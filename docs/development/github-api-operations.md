@@ -30,4 +30,3 @@ bash tools/gh.sh project item-edit --id <項目ID> --project-id <ProjectのID> -
 IDやオプションは一覧のJSON出力と各コマンドの`--help`で確認する。標準コマンドで足りない情報は`bash tools/gh.sh api ...`のREST APIまたは`bash tools/gh.sh api graphql ...`で補える。APIを変えてもPATの権限は増えない。権限不足時には対象・組織の承認・必要な権限を確認し、一律に権限を広げない。
 
 スクリプトは`issue`・`pr`・`project`・`api`を受け付けるが、PATの悪用を防ぐ境界はGitHub側の権限設定である。コンテナ内で`gh auth login`や`gh auth setup-git`は実行しない。トークンの表示やデバッグログへの記録も避ける。
-

@@ -82,11 +82,19 @@ pnpm test:browser
 
 Linuxで共有ライブラリが不足する場合は、OSのパッケージを追加できる環境で `pnpm exec playwright install-deps chromium` を実行します。
 
-Prettierは、VS Codeで保存すると整形されます。変更を確認するときは次を実行します。整形が必要な場合は`pnpm format`を実行します。
+### コード・設定・文書の書式を揃える
 
-```sh
-pnpm format:check
-```
+リポジトリ全体の対象ファイルの書式を確認するには `pnpm format:check` を実行します。対象ファイルをまとめて整形するには `pnpm format` を実行します。VS Codeで保存時にPrettierを使う場合も、対象ファイルに適用します。
+
+両コマンドは [共有設定](.prettierrc.json) と [除外設定](.prettierignore) を読み込みます。TypeScript、JavaScript、CSS、HTML、JSON、YAML、Markdownなど、Prettierが対応するファイルが対象です。
+
+- pnpmとDev Containersのロックファイルは、それぞれのツールが生成します。
+- 会話の監査ログと復元記録、監査ログの更新処理が使う中間データは、その記録を保持するため除外します。
+- `supabase/functions/line-webhook/` と `tools/line/` は、LINE WebhookのDeno整形タスクで確認します。
+- `references/` は外部参照資料とその取得・更新手順を置くため除外します。
+- [`.gitignore`](.gitignore) に記載したビルド出力や一時ファイルなども除外されます。`src/lib/database.types.ts` は、[生成後にPrettierで整形する手順](docs/development/app-users.md#隔離環境で再現する)があるため対象に含めます。
+
+改行コードは、ファイル内でLFまたはCRLFに揃っていればどちらでも確認できます。`pnpm format` は既存の改行コードを維持し、混在している場合は最初の改行に合わせます。
 
 ## 開発用の利用者登録
 

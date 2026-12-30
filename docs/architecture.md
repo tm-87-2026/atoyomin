@@ -12,13 +12,13 @@
 
 採用技術は[ADR 0002](adr/0002-use-supabase-for-backend-services.md)、[ADR 0003](adr/0003-use-cloudflare-pages-for-frontend-hosting.md)、[ADR 0004](adr/0004-use-react-vite-and-typescript-for-the-web-frontend.md)に従う。
 
-| 構成要素 | 役割 |
-| --- | --- |
-| React・Vite・TypeScript | ブラウザーで動くSPAとして、画面表示とユーザー操作を扱う |
-| Cloudflare Pages | フロントエンドのビルド成果物を配信する |
-| Supabase Auth | ユーザー認証を担う |
-| SupabaseのPostgreSQL・データAPI | データの保存・取得とアクセス制御を担う |
-| Supabase上のサーバー処理 | LINEやLLMなど外部サービスとの連携を扱う。具体的な実装構成は未決定 |
+| 構成要素                        | 役割                                                              |
+| ------------------------------- | ----------------------------------------------------------------- |
+| React・Vite・TypeScript         | ブラウザーで動くSPAとして、画面表示とユーザー操作を扱う           |
+| Cloudflare Pages                | フロントエンドのビルド成果物を配信する                            |
+| Supabase Auth                   | ユーザー認証を担う                                                |
+| SupabaseのPostgreSQL・データAPI | データの保存・取得とアクセス制御を担う                            |
+| Supabase上のサーバー処理        | LINEやLLMなど外部サービスとの連携を扱う。具体的な実装構成は未決定 |
 
 Cloudflare Workers・Pages Functionsは初期構成に含めない。サーバー処理はSupabaseで実装する。
 
