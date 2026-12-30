@@ -1,6 +1,12 @@
 import { ArticleDetail } from "./ArticleDetail";
 import { Button, Group, Stack, Table, Text, Title } from "@mantine/core";
-import { Component, type ReactNode, useState } from "react";
+import {
+  Component,
+  type ReactNode,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { ArticleMemory } from "./memoController";
 import type { Access } from "../../lib/access";
 import { useResource } from "../../lib/useResource";
 import { loadArticles, safeArticleUrl } from "./articles";
@@ -27,6 +33,8 @@ class ArticleBoundary extends Component<{
 
 type PageProps = {
   access: Access;
+  memory: ArticleMemory;
+  leave: (action: () => void) => void;
   page: number;
   ascending: boolean;
   change: (n: number) => void;
@@ -38,16 +46,29 @@ const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   timeStyle: "short",
 });
 
-function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
+function ArticlePage({
+  access,
+  memory,
+  leave,
+  page,
+  ascending,
+  change,
+  sort,
+}: PageProps) {
   const { state, retry } = useResource(access, (signal) =>
     loadArticles(access.client, signal, page, ascending),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { selectedId } = useSyncExternalStore(
+    memory.subscribe,
+    memory.getState,
+  );
   if (state.kind === "success" && selectedId !== null)
     return (
       <ArticleDetail
         article={state.data.items.find((item) => item.id === selectedId)}
-        onBack={() => setSelectedId(null)}
+        memory={memory}
+        access={access}
+        onBack={() => leave(() => memory.select(null))}
       />
     );
   return (
@@ -62,7 +83,7 @@ function ArticlePage({ access, page, ascending, change, sort }: PageProps) {
           ascending={ascending}
           change={change}
           sort={sort}
-          select={setSelectedId}
+          select={(id) => leave(() => memory.select(id))}
         />
       )}
     </>
@@ -109,7 +130,10 @@ function ArticleTable({
   change,
   sort,
   select,
-}: PageData & Omit<PageProps, "access"> & { select: (id: string) => void }) {
+}: PageData &
+  Omit<PageProps, "access" | "memory" | "leave"> & {
+    select: (id: string) => void;
+  }) {
   if (!items.length)
     return <Button onClick={() => change(1)}>最初のページに戻る</Button>;
   return (
@@ -184,22 +208,31 @@ function ArticleTable({
   );
 }
 
-export function Articles({ access }: { access: Access }) {
-  const [ascending, setAscending] = useState(false);
-  const [page, setPage] = useState(1);
+export function Articles({
+  access,
+  memory,
+  leave,
+}: {
+  access: Access;
+  memory: ArticleMemory;
+  leave: (action: () => void) => void;
+}) {
+  const { page, ascending } = useSyncExternalStore(
+    memory.subscribe,
+    memory.getState,
+  );
   const [attempt, setAttempt] = useState(0);
   return (
     <ArticleBoundary key={attempt} retry={() => setAttempt((n) => n + 1)}>
       <ArticlePage
         key={page + "-" + ascending}
         access={access}
+        memory={memory}
+        leave={leave}
         page={page}
         ascending={ascending}
-        change={setPage}
-        sort={() => {
-          setAscending((value) => !value);
-          setPage(1);
-        }}
+        change={(next) => leave(() => memory.page(next))}
+        sort={() => leave(() => memory.page(1, !ascending))}
       />
     </ArticleBoundary>
   );

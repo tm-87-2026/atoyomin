@@ -6,10 +6,6 @@ export type DetailArticle = {
   createdAt: string | null;
   url: string | null;
 };
-export type MemoState =
-  | { kind: "loading" }
-  | { kind: "error" }
-  | { kind: "success"; memos: string[] };
 
 export function detailFields(article: DetailArticle) {
   const safe = article.url ? safeArticleUrl(article.url) : undefined;
@@ -27,37 +23,5 @@ export function detailFields(article: DetailArticle) {
         }).format(new Date(article.createdAt))
       : "不明",
     url,
-  };
-}
-
-export function createMemoController(
-  loader: (articleId: string) => Promise<string[]>,
-) {
-  let state: MemoState = { kind: "loading" };
-  let request = 0;
-  const listeners = new Set<() => void>();
-  const update = (next: MemoState) => {
-    state = next;
-    listeners.forEach((listener) => listener());
-  };
-  return {
-    getState: () => state,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    cancel: () => {
-      request += 1;
-    },
-    load: async (id: string) => {
-      const current = ++request;
-      update({ kind: "loading" });
-      try {
-        const memos = await loader(id);
-        if (current === request) update({ kind: "success", memos });
-      } catch {
-        if (current === request) update({ kind: "error" });
-      }
-    },
   };
 }

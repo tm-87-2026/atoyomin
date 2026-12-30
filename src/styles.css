@@ -238,3 +238,8 @@ a:focus-visible {
 .detail-actions button:disabled {
   pointer-events: none;
 }
+
+.memo-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,18 +1,18 @@
 import { ActionIcon, Button, Group, Title } from "@mantine/core";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  createMemoController,
-  detailFields,
-  type DetailArticle,
-} from "./detail";
+import { detailFields, type DetailArticle } from "./detail";
+import { MemoEditor } from "./MemoEditor";
+import type { Access } from "../../lib/access";
+import type { ArticleMemory } from "./memoController";
 
 export function ArticleDetail({
   article,
   onBack,
-  loadMemos,
+  memory,
+  access,
 }: {
   article?: DetailArticle;
-  loadMemos?: (id: string) => Promise<string[]>;
+  memory: ArticleMemory;
+  access: Access;
   onBack: () => void;
 }) {
   if (!article)
@@ -114,11 +114,7 @@ export function ArticleDetail({
         </section>
         <section className="memo-panel" aria-labelledby="memo-heading">
           <h2 id="memo-heading">メモ</h2>
-          {loadMemos ? (
-            <Memos key={article.id} id={article.id} loadMemos={loadMemos} />
-          ) : (
-            <p>メモの表示は準備中です。</p>
-          )}
+          <MemoEditor memory={memory} access={access} />
         </section>
         <div className="detail-footer">
           <Button variant="subtle" onClick={onBack}>
@@ -128,47 +124,4 @@ export function ArticleDetail({
       </section>
     </div>
   );
-}
-
-export function MemoStatus({
-  state,
-  onRetry,
-}: {
-  state: import("./detail").MemoState;
-  onRetry: () => void;
-}) {
-  if (state.kind === "loading")
-    return <p role="status">メモを読み込んでいます。</p>;
-  if (state.kind === "error")
-    return (
-      <div role="alert">
-        <p>メモを取得できませんでした。もう一度お試しください。</p>
-        <Button onClick={onRetry}>再試行</Button>
-      </div>
-    );
-  return state.memos.length ? (
-    state.memos.map((memo, index) => <p key={index}>{memo}</p>)
-  ) : (
-    <p>メモがありません。</p>
-  );
-}
-
-function Memos({
-  id,
-  loadMemos,
-}: {
-  id: string;
-  loadMemos: (id: string) => Promise<string[]>;
-}) {
-  const [controller] = useState(() => createMemoController(loadMemos));
-  const state = useSyncExternalStore(
-    controller.subscribe,
-    controller.getState,
-    controller.getState,
-  );
-  useEffect(() => {
-    void controller.load(id);
-    return controller.cancel;
-  }, [id, controller]);
-  return <MemoStatus state={state} onRetry={() => void controller.load(id)} />;
 }

@@ -327,3 +327,20 @@ test("更新失敗、認証の拒否、本人確認中のトークン変更は�
     assert.equal(view.signal.aborted, true);
   }
 });
+
+test("一時照合と確定失効・ログアウトを別の寿命通知にする", async () => {
+  const events = [];
+  const session = createSession(
+    { identify: async () => null, logout: async () => {} },
+    (event) => events.push(event),
+  );
+  await session.open("/");
+  assert.ok(events.includes("suspend"));
+  assert.ok(events.includes("end"));
+  events.length = 0;
+  session.expire();
+  assert.deepEqual(events, ["end"]);
+  events.length = 0;
+  await session.logout();
+  assert.ok(events.every((event) => event === "end"));
+});
