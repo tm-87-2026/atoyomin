@@ -30,6 +30,7 @@ LINEからの保存、記事の一覧・検索・詳細、要約、通知、ア�
 
 - [フロントエンド](architecture/frontend.md)：画面の組み立て方、state・props、コードの配置と依存関係。
 - [バックエンド](architecture/backend.md)：Supabaseを前提とする初期方針と、実装を通じて具体化する事項。
+- [生成AI連携](architecture/generative-ai.md)：機能とプロバイダーの境界、サーバー側の設定・失敗処理、サービス・モデル変更時の確認範囲。
 
 ## 見直しと文書の役割
 
