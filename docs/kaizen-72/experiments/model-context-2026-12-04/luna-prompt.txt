@@ -1,0 +1,36 @@
+あなたは会話ログ振り返りの「評価地点A」を実行する。ユーザー承認済みの実験である。サブエージェントは使わず、この1つのCodexセッションで全12個のCSVを順番に処理する。Git管理ファイルは変更しない。成果物は /tmp/kaizen-72-model-experiment-20261204/luna/ だけへ保存する。
+
+目的:
+- Codexの成果に対する人間の指摘、その対応、その後の人間の反応が連鎖したエピソードを抽出する。
+- 人間の最初の指示だけで差し戻しなく完了した事例は、現行仕様の対象外なので抽出しない。
+- 既存の28エピソードは参照せず、CSVから独立に判断する。
+
+正本:
+- /workspaces/atoyomin/.worktrees/kaizen-72/.agents/skills/conversation-review/references/intermediate-summary.md
+- /workspaces/atoyomin/.worktrees/kaizen-72/docs/adr/0017-ground-conversation-review-properties-and-targets.md
+- /workspaces/atoyomin/.worktrees/kaizen-72/.agents/skills/conversation-review/scripts/validate_intermediate.py
+- /tmp/kaizen-72-model-experiment-20261204/manifest.json
+
+入力:
+- /tmp/kaizen-72-csv-verification/session-0001.csv から session-0012.csv
+- CSVはPython標準csvパーサーで読む。列は source_line,speaker,message。発言内改行を別発言と数えない。
+- manifestのsource_path、session_id、source_lineをsource_turnへ使用する。
+- branchは kaizen-73=>kaizen/73、docs-49=>docs/49、env-28=>env/28 とする。
+
+処理:
+1. 正本を読む。
+2. CSVを番号順にすべて読む。各CSVの処理後も同じCodexセッションを継続する。
+3. 現行仕様に合うエピソードだけを episodes.jsonl と index.jsonl に1行1件で保存する。summary_refは episodes.jsonl#<episode_id> とする。
+4. 同じフィードバック連鎖がセッション境界にまたがる場合は統合する。同一事象を重複保存しない。
+5. 人間の指摘が単なる新規依頼かCodex成果へのフィードバックか曖昧なら、推測で採用しない。
+6. propertiesはADRの既知分類に一致するときだけ付ける。既知分類外でも、指摘後の修正とexplicit_approvalまたはaccepted_and_continuedを確認できる場合は team_emergent を付ける。AI側と人間側を分離できない場合は indeterminate を付ける。
+7. target_contextは2〜4文で、実現したいこと、採った手段、成果物の役割、指摘に関係する特徴を過不足なく書く。
+8. 全CSVの処理後、validate_intermediate.pyを実行する。検証失敗時は正本に従って修正し、再検証する。
+9. checkpoint.jsonへ version=1、status、対象3ログのhash、completed_sessions（CSV名の配列）、episode_count、index_count、model="gpt-6-luna"、reasoning_effort="low"、validation、context_compression（観測できなければunknownと理由）、limitations を記録する。
+10. run-notes.mdへ、各CSVの候補件数、除外で迷った種類、再生成・検証失敗の有無を簡潔に記録する。会話本文や長い引用は複製しない。
+
+完了条件:
+- 12 CSVすべてがcheckpointに記録される。
+- episodes.jsonlとindex.jsonlが同数で、validatorが成功する。
+- Git管理ファイルを変更しない。
+- 最終応答は、件数、validator結果、保存先、制約だけを簡潔に報告する。

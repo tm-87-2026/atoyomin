@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/kaizen-73.jsonl",
+      "sha256": "dc519580df4e94425d2cae2ccba53de3d5fd72d0a78807d44bf9e5c5d8d6a5a2",
+      "record_count": 17
+    },
+    {
+      "path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/docs-49.jsonl",
+      "sha256": "98bda36d60d51d493722390a08c1b6ece82012c6f54cf0d668d8eb03bcdeb138",
+      "record_count": 136
+    },
+    {
+      "path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "record_count": 373
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "01a2066e-2338-7521-8b47-729c5d26b6b9",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/kaizen-73.jsonl",
+      "source_sha256": "dc519580df4e94425d2cae2ccba53de3d5fd72d0a78807d44bf9e5c5d8d6a5a2",
+      "csv_path": "session-0001.csv",
+      "source_line_start": 1,
+      "source_line_end": 17,
+      "record_count": 17,
+      "character_count": 1890
+    },
+    {
+      "session_id": "01a1b4d2-f943-7852-b28c-29c46d1aea60",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/docs-49.jsonl",
+      "source_sha256": "98bda36d60d51d493722390a08c1b6ece82012c6f54cf0d668d8eb03bcdeb138",
+      "csv_path": "session-0002.csv",
+      "source_line_start": 1,
+      "source_line_end": 102,
+      "record_count": 102,
+      "character_count": 23140
+    },
+    {
+      "session_id": "01a1f31f-7a98-7ff1-83af-5291ced4d2af",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/docs-49.jsonl",
+      "source_sha256": "98bda36d60d51d493722390a08c1b6ece82012c6f54cf0d668d8eb03bcdeb138",
+      "csv_path": "session-0003.csv",
+      "source_line_start": 103,
+      "source_line_end": 105,
+      "record_count": 3,
+      "character_count": 363
+    },
+    {
+      "session_id": "01a1f35d-394c-7920-82c5-331c05b925e3",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/docs-49.jsonl",
+      "source_sha256": "98bda36d60d51d493722390a08c1b6ece82012c6f54cf0d668d8eb03bcdeb138",
+      "csv_path": "session-0004.csv",
+      "source_line_start": 106,
+      "source_line_end": 114,
+      "record_count": 9,
+      "character_count": 670
+    },
+    {
+      "session_id": "01a2063c-a615-7f03-9185-07ad5d1c7732",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/docs-49.jsonl",
+      "source_sha256": "98bda36d60d51d493722390a08c1b6ece82012c6f54cf0d668d8eb03bcdeb138",
+      "csv_path": "session-0005.csv",
+      "source_line_start": 115,
+      "source_line_end": 136,
+      "record_count": 22,
+      "character_count": 3454
+    },
+    {
+      "session_id": "01a19084-6ff1-7ac3-a73b-bc9770a1e2c8",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0006.csv",
+      "source_line_start": 1,
+      "source_line_end": 41,
+      "record_count": 41,
+      "character_count": 9302
+    },
+    {
+      "session_id": "01a190b5-3509-7f41-babb-a12ed46dd5f5",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0007.csv",
+      "source_line_start": 42,
+      "source_line_end": 68,
+      "record_count": 15,
+      "character_count": 3377
+    },
+    {
+      "session_id": "01a190cd-49b0-7341-993d-3acd4c00a70b",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0008.csv",
+      "source_line_start": 49,
+      "source_line_end": 60,
+      "record_count": 12,
+      "character_count": 2663
+    },
+    {
+      "session_id": "01a190e0-ccaa-7700-9a86-079ea47a99b1",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0009.csv",
+      "source_line_start": 69,
+      "source_line_end": 149,
+      "record_count": 81,
+      "character_count": 20895
+    },
+    {
+      "session_id": "01a19124-6c43-78f2-8873-3f081109b901",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0010.csv",
+      "source_line_start": 150,
+      "source_line_end": 203,
+      "record_count": 54,
+      "character_count": 11203
+    },
+    {
+      "session_id": "01a1979f-8532-7001-bb61-8e29c29dc84b",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0011.csv",
+      "source_line_start": 204,
+      "source_line_end": 362,
+      "record_count": 159,
+      "character_count": 30987
+    },
+    {
+      "session_id": "01a19a1b-95c2-7260-a035-92530503e4b6",
+      "source_path": "/workspaces/atoyomin/.worktrees/kaizen-72/docs/audit/env-28.jsonl",
+      "source_sha256": "04de618b92055c6ac8d6a61b4331e9cc28990cddd158520ea94fde247e2985a6",
+      "csv_path": "session-0012.csv",
+      "source_line_start": 363,
+      "source_line_end": 373,
+      "record_count": 11,
+      "character_count": 1198
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+[
+  {
+    "batch_id": "b001",
+    "path": "docs/audit/kaizen-73.jsonl",
+    "line_start": 1,
+    "line_end": 17,
+    "message_count": 17,
+    "character_count": 1890,
+    "session_ids": [
+      "01a2066e-2338-7521-8b47-729c5d26b6b9"
+    ]
+  },
+  {
+    "batch_id": "b002",
+    "path": "docs/audit/docs-49.jsonl",
+    "line_start": 1,
+    "line_end": 100,
+    "message_count": 100,
+    "character_count": 22729,
+    "session_ids": [
+      "01a1b4d2-f943-7852-b28c-29c46d1aea60"
+    ]
+  },
+  {
+    "batch_id": "b003",
+    "path": "docs/audit/docs-49.jsonl",
+    "line_start": 99,
+    "line_end": 136,
+    "message_count": 38,
+    "character_count": 5036,
+    "session_ids": [
+      "01a1b4d2-f943-7852-b28c-29c46d1aea60",
+      "01a1f31f-7a98-7ff1-83af-5291ced4d2af",
+      "01a1f35d-394c-7920-82c5-331c05b925e3",
+      "01a2063c-a615-7f03-9185-07ad5d1c7732"
+    ]
+  },
+  {
+    "batch_id": "b004",
+    "path": "docs/audit/env-28.jsonl",
+    "line_start": 1,
+    "line_end": 100,
+    "message_count": 100,
+    "character_count": 23107,
+    "session_ids": [
+      "01a19084-6ff1-7ac3-a73b-bc9770a1e2c8",
+      "01a190b5-3509-7f41-babb-a12ed46dd5f5",
+      "01a190cd-49b0-7341-993d-3acd4c00a70b",
+      "01a190e0-ccaa-7700-9a86-079ea47a99b1"
+    ]
+  },
+  {
+    "batch_id": "b005",
+    "path": "docs/audit/env-28.jsonl",
+    "line_start": 99,
+    "line_end": 198,
+    "message_count": 100,
+    "character_count": 24813,
+    "session_ids": [
+      "01a190e0-ccaa-7700-9a86-079ea47a99b1",
+      "01a19124-6c43-78f2-8873-3f081109b901"
+    ]
+  },
+  {
+    "batch_id": "b006",
+    "path": "docs/audit/env-28.jsonl",
+    "line_start": 197,
+    "line_end": 296,
+    "message_count": 100,
+    "character_count": 21868,
+    "session_ids": [
+      "01a19124-6c43-78f2-8873-3f081109b901",
+      "01a1979f-8532-7001-bb61-8e29c29dc84b"
+    ]
+  },
+  {
+    "batch_id": "b007",
+    "path": "docs/audit/env-28.jsonl",
+    "line_start": 295,
+    "line_end": 373,
+    "message_count": 79,
+    "character_count": 11748,
+    "session_ids": [
+      "01a1979f-8532-7001-bb61-8e29c29dc84b",
+      "01a19a1b-95c2-7260-a035-92530503e4b6"
+    ]
+  }
+]

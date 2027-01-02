@@ -1,0 +1,23 @@
+{
+  "luna": {
+    "input_tokens": 452664,
+    "cached_input_tokens": 389760,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 6957,
+    "reasoning_output_tokens": 0
+  },
+  "sol": {
+    "input_tokens": 144331,
+    "cached_input_tokens": 122624,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 4059,
+    "reasoning_output_tokens": 531
+  },
+  "total": {
+    "input_tokens": 596995,
+    "cached_input_tokens": 512384,
+    "reasoning_output_tokens": 531,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 11016
+  }
+}

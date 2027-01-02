@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "model": "gpt-6-sol",
+  "reasoning_effort": "medium",
+  "input_episode_ids": [
+    "ep-0001",
+    "ep-0002",
+    "ep-0003"
+  ],
+  "cross_episode_candidates": [
+    {
+      "candidate_id": "cross-0001",
+      "episode_ids": [
+        "ep-0001",
+        "ep-0003"
+      ],
+      "observation": "人間が作業工程と質問の粒度をそれぞれ調整し、Codexは修正後に承認または回答を得た。ただし介入対象と具体的な行動が異なる。",
+      "possible_human_action": "Codexの提案が目の前の作業や回答負荷に見合わない場合、適切な粒度を具体的に伝える。",
+      "status": "insufficient"
+    }
+  ],
+  "single_episode_candidates": [
+    {
+      "episode_id": "ep-0001",
+      "observation": "小規模な文書更新に通常工程を適用した提案へ人間が過剰と指摘し、工程をまとめた修正案を了承した。",
+      "possible_human_action": "小規模な依頼でCodexが工程を増やしたときは、成果物と確認を保ったまま工程をまとめるよう指示する。",
+      "status": "candidate"
+    },
+    {
+      "episode_id": "ep-0002",
+      "observation": "人間はADRの実装詳細を減らすよう求め、削りすぎた修正版には判断根拠となる仕組みと実行順序の補足を求めた。補足後に作業は進行した。",
+      "possible_human_action": "Codexの設計文書を確認するときは、実装詳細を整理しつつ、判断を支える仕組みと成立条件が残っているかを具体的に指摘する。",
+      "status": "candidate"
+    },
+    {
+      "episode_id": "ep-0003",
+      "observation": "人間は一度に多く尋ねる質問票を小分けにするよう求め、Codexが一問に絞った後、その質問に回答して会話を進めた。",
+      "possible_human_action": "Codexの確認質問が一度に多すぎるときは、一問ずつ尋ねるよう指示する。",
+      "status": "candidate"
+    }
+  ],
+  "added_value": {
+    "status": "none",
+    "reason": "3件は異なる活動と介入を扱い、同じ再利用可能な人間の行動を支える複数エピソードを確認できなかった。単独候補は各エピソードの承認に至った修正から直接導ける範囲にとどまる。"
+  },
+  "limitations": [
+    "Lunaの中間結果だけを読み、生ログ、セッションCSV、既存28エピソードとの照合は行っていない。",
+    "人間発言の原文と位置は再検証していないため、候補を確定所見として扱わない。",
+    "外部プラクティスを読んでいないため、改善所見を確定しない。",
+    "入力は3件であり、より広い範囲での反復傾向は判断できない。"
+  ]
+}
