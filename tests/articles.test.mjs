@@ -129,3 +129,135 @@ test("架空の記事には空のURLとリンクにできないURLを含む", ()
       .every((item) => new URL(item.url).hostname === "example.com"),
   );
 });
+
+test("検索RPCは条件を正規化し、指定した境界だけを送る", async () => {
+  const calls = [];
+  const client = {
+    rpc(name, args) {
+      calls.push([name, args]);
+      return {
+        abortSignal(requestSignal) {
+          assert.equal(requestSignal, signal);
+          return Promise.resolve({ data: { items: [], total: 0 } });
+        },
+      };
+    },
+  };
+  process.env.TZ = "America/New_York";
+  await loadArticles(client, signal, 1, true, { query: " \t　" });
+  await loadArticles(client, signal, 2, false, {
+    query: "  Foo%_\\  ",
+    from: "2026-03-08",
+  });
+  await loadArticles(client, signal, 1, true, { until: "2026-12-31" });
+  assert.deepEqual(calls, [
+    ["list_my_articles", { p_page: 1, p_ascending: true }],
+    [
+      "search_my_articles",
+      {
+        p_page: 2,
+        p_ascending: false,
+        p_query: "Foo%_\\",
+        p_from: "2026-03-08T05:00:00.000Z",
+      },
+    ],
+    [
+      "search_my_articles",
+      { p_page: 1, p_ascending: true, p_until: "2027-01-01T05:00:00.000Z" },
+    ],
+  ]);
+});
+
+test("端末の暦日で夏時間の開始・終了を含む期間を計算する", async () => {
+  process.env.TZ = "America/New_York";
+  const client = {
+    rpc(name, { p_from, p_until }) {
+      assert.equal(name, "search_my_articles");
+      assert.equal(p_from, "2026-03-08T05:00:00.000Z");
+      assert.equal(p_until, "2026-03-09T04:00:00.000Z");
+      return { abortSignal: async () => ({ data: { items: [], total: 0 } }) };
+    },
+  };
+  await loadArticles(client, signal, 1, false, {
+    from: "2026-03-08",
+    until: "2026-03-08",
+  });
+  await loadArticles(
+    {
+      rpc(name, { p_from, p_until }) {
+        assert.equal(name, "search_my_articles");
+        assert.equal(p_from, "2026-11-01T04:00:00.000Z");
+        assert.equal(p_until, "2026-11-02T05:00:00.000Z");
+        return { abortSignal: async () => ({ data: { items: [], total: 0 } }) };
+      },
+    },
+    signal,
+    1,
+    false,
+    { from: "2026-11-01", until: "2026-11-01" },
+  );
+});
+
+test("逆転または存在しない日付は取得前に拒否し、検索応答も一覧と同じように検証する", async () => {
+  for (const input of [
+    { from: "2026-03-09", until: "2026-03-08" },
+    { from: "2026-02-29" },
+    { until: "2026-01" },
+    { from: "0000-01-01" },
+    { from: "10000-01-01" },
+    { until: "02026-01-01" },
+  ]) {
+    let called = false;
+    await assert.rejects(
+      loadArticles(
+        {
+          rpc() {
+            called = true;
+            throw Error();
+          },
+        },
+        signal,
+        1,
+        false,
+        input,
+      ),
+    );
+    assert.equal(called, false);
+  }
+  await assert.rejects(
+    loadArticles(response({ items: [], total: 1 }), signal, 1, false, {
+      query: "target",
+    }),
+  );
+});
+
+test("指定できる年の両端でPostgreSQLが受け取れる境界を送る", async () => {
+  process.env.TZ = "Asia/Tokyo";
+  await loadArticles(
+    {
+      rpc(name, { p_from }) {
+        assert.equal(name, "search_my_articles");
+        assert.equal(p_from, "0001-12-31 14:41:01.000Z BC");
+        return response({ items: [], total: 0 }).rpc();
+      },
+    },
+    signal,
+    1,
+    false,
+    { from: "0001-01-01" },
+  );
+  process.env.TZ = "America/New_York";
+  await loadArticles(
+    {
+      rpc(name, { p_until }) {
+        assert.equal(name, "search_my_articles");
+        assert.equal(p_until, "10000-01-01T05:00:00.000Z");
+        return response({ items: [], total: 0 }).rpc();
+      },
+    },
+    signal,
+    1,
+    false,
+    { until: "9999-12-31" },
+  );
+});

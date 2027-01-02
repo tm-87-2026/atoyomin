@@ -116,6 +116,16 @@ export type Database = {
         };
         Returns: boolean;
       };
+      search_my_articles: {
+        Args: {
+          p_ascending: boolean;
+          p_from?: string;
+          p_page: number;
+          p_query?: string;
+          p_until?: string;
+        };
+        Returns: Json;
+      };
       save_my_article_memo: {
         Args: {
           p_article_id: string;
