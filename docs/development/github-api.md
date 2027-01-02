@@ -22,10 +22,10 @@ gh --version
 
 次の内容で設定します。
 
-| 項目 | 設定する値 |
-| --- | --- |
-| Token name | 用途が分かる名前（例：`atoyomin-dev`） |
-| Resource owner | `tm-87-2026` |
+| 項目              | 設定する値                                     |
+| ----------------- | ---------------------------------------------- |
+| Token name        | 用途が分かる名前（例：`atoyomin-dev`）         |
+| Resource owner    | `tm-87-2026`                                   |
 | Repository access | **Only select repositories**で`atoyomin`を選択 |
 
 続いて、**Permissions**で権限を追加します。リポジトリと組織の両方に設定が必要です。
@@ -77,13 +77,13 @@ bash tools/gh.sh project list --owner tm-87-2026
 
 ### うまくいかない場合
 
-| 症状 | 確認すること |
-| --- | --- |
-| `gh`が見つからない | 手順1のRebuildを実行し、Dev Container内で操作しているか確認する |
-| `GitHub API用PATを読み取れません` | 手順3を実行したか、リポジトリ直下に`.env.github`があり、読み取り可能か確認する |
-| `GH_TOKENには引用符なしのfine-grained PATを指定してください`などの形式エラー | 手順3をやり直す。保存形式は引用符なしの`GH_TOKEN=github_pat_...`のみとする |
-| `401`や`Bad credentials` | PATの入力間違い・有効期限・失効を確認し、必要なら再発行して手順3をやり直す |
-| `403`、`404`や権限不足 | Resource owner、対象リポジトリ、手順2の権限（Organizations側のProjectsを含む）、組織の承認状況を確認する |
+| 症状                                                                         | 確認すること                                                                                             |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `gh`が見つからない                                                           | 手順1のRebuildを実行し、Dev Container内で操作しているか確認する                                          |
+| `GitHub API用PATを読み取れません`                                            | 手順3を実行したか、リポジトリ直下に`.env.github`があり、読み取り可能か確認する                           |
+| `GH_TOKENには引用符なしのfine-grained PATを指定してください`などの形式エラー | 手順3をやり直す。保存形式は引用符なしの`GH_TOKEN=github_pat_...`のみとする                               |
+| `401`や`Bad credentials`                                                     | PATの入力間違い・有効期限・失効を確認し、必要なら再発行して手順3をやり直す                               |
+| `403`、`404`や権限不足                                                       | Resource owner、対象リポジトリ、手順2の権限（Organizations側のProjectsを含む）、組織の承認状況を確認する |
 
 認証には`bash tools/gh.sh`を使います。コンテナ内で`gh auth login`や`gh auth setup-git`を実行する必要はありません。エラーを相談するときは、PATや`.env.github`の中身を貼らず、実行したコマンドとエラーメッセージを伝えてください。
 

@@ -4,6 +4,8 @@
 
 ## 反映前の確認
 
+PRプレビューに必要なDB変更は、[プレビュー向けDBマイグレーションのSkill](../../.agents/skills/preview-db-migrations/SKILL.md)に従い、配信済みの版と実際の接続先を照合し、適用の要否、共有DBへの影響、承認と適用の時期を確認します。
+
 1. [隔離DBでの検証](app-users.md#隔離環境で再現する)を済ませ、生成型の差分を調べます。共有環境ではDBのリセットやテスト用SQLを実行しません。
 2. [Supabase CLIのリンク先](supabase-cloudflare-pages.md#データベースを準備する)、ローカルとCloudflare PagesのPreviewの `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` が開発用の同じプロジェクトのものであることを確認します。LINE Developersの開発用チャネルではWebhook URLが同プロジェクトの `/functions/v1/line-webhook`、Use webhookがオンであることを確認します。
 3. 開発用公式アカウントの公開用の友だち追加URLを `VITE_LINE_FRIEND_URL` に指定します。`https://lin.ee/` または `https://line.me/R/ti/p/` で始まるURLを使います。未設定のときは案内が出ます。すでに友だちならそのトークを使えます。Viteの設定変更後は再ビルドします。[LINEの秘密情報](line-messaging-api.md)はSupabaseのサーバー側だけに登録します。
@@ -14,11 +16,11 @@
 
 この節は変更を承認された担当者の手順です。すでに適用したものは繰り返しません。
 
-1. `pnpm supabase db push --remote --dry-run --skip-vault` で対象を調べます。記事表まで適用済みの場合は、[台帳](../../supabase/migrations/20261212000000_create_app_users.sql)、[紐付け](../../supabase/migrations/20261212000100_create_line_links.sql)、[記事の閲覧範囲](../../supabase/migrations/20261212000200_scope_articles_to_line_links.sql)の3本が追加対象です。別の変更や同名のロール・既存関数があれば止めて確認します。
-2. `pnpm supabase db push --remote --skip-vault` で適用し、適用履歴とRLS、公開関数の権限、既存記事の紐付けIDが空であることを確認します。`private` スキーマはData APIの公開対象に含めません。
+1. [反映前の確認](#反映前の確認)で案内するSkillに沿って、適用候補を調べます。記事表まで適用済みの場合は、[台帳](../../supabase/migrations/20261212000000_create_app_users.sql)、[紐付け](../../supabase/migrations/20261212000100_create_line_links.sql)、[記事の閲覧範囲](../../supabase/migrations/20261212000200_scope_articles_to_line_links.sql)の3本が追加対象です。別の変更や同名のロール・既存関数があれば止めて確認します。
+2. Skillに沿って承認済みの変更を適用し、適用履歴とRLS、公開関数の権限、既存記事の紐付けIDが空であることを確認します。`private` スキーマはData APIの公開対象に含めません。
 3. [事前登録](create-user.md)と[利用者台帳・管理権限の設定](app-users.md)を行います。送信先ごとに所有と検証の了承を確認します。
 4. `pnpm supabase functions deploy line-webhook --use-api` で受信関数だけを更新します。[設定](../../supabase/config.toml)でこの関数だけJWT検証を外し、処理内では未加工の通知本文をLINEの署名で検証します。署名のない要求が拒否されることを確認します。
-5. 作業ブランチのPreviewに対象の画面を反映します。LINEからの返信リンクは上記プレビューの `/account` に固定されています。別ブランチやローカルの画面から開始しても返信先は同じです。ブランチ名を変える場合やプレビュー終了時は、受信関数の返信先を先に見直します。
+5. 配信済みのプレビューで[本人の確認と解除](#本人の確認と解除)を試します。LINEからの返信リンクは上記プレビューの `/account` に固定されています。別ブランチやローカルの画面から開始しても返信先は同じです。ブランチ名を変える場合やプレビュー終了時は、受信関数の返信先を先に見直します。
 
 ## ログインやログアウトができないとき
 

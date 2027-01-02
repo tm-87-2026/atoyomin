@@ -11,7 +11,14 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { Component, type ReactNode, useRef, useState } from "react";
+import {
+  Component,
+  type ReactNode,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { ArticleMemory } from "./memoController";
 import type { Access } from "../../lib/access";
 import { useResource } from "../../lib/useResource";
 import {
@@ -55,6 +62,7 @@ const dateFormat = new Intl.DateTimeFormat("ja-JP", {
 });
 
 function ArticlePage({
+  memory,
   access,
   page,
   ascending,
@@ -64,6 +72,7 @@ function ArticlePage({
   selectedId,
   select,
 }: PageProps & {
+  memory: ArticleMemory;
   search: ArticleSearch;
   selectedId: string | null;
   select: (id: string | null) => void;
@@ -75,6 +84,8 @@ function ArticlePage({
     return (
       <ArticleDetail
         article={state.data.items.find((item) => item.id === selectedId)}
+        access={access}
+        memory={memory}
         onBack={() => select(null)}
       />
     );
@@ -412,14 +423,23 @@ function AppliedSearch({
   );
 }
 
-export function Articles({ access }: { access: Access }) {
-  const [ascending, setAscending] = useState(false);
-  const [page, setPage] = useState(1);
+export function Articles({
+  access,
+  memory,
+  leave,
+}: {
+  access: Access;
+  memory: ArticleMemory;
+  leave: (action: () => void) => void;
+}) {
+  const { page, ascending, selectedId } = useSyncExternalStore(
+    memory.subscribe,
+    memory.getState,
+  );
   const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState(emptySearch);
   const [search, setSearch] = useState(emptySearch);
   const [dateError, setDateError] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   function apply() {
     const next = {
@@ -439,28 +459,28 @@ export function Articles({ access }: { access: Access }) {
     }
     setDateError("");
     setSearch(next);
-    setPage(1);
+    memory.page(1);
   }
 
   function clear() {
     setDateError("");
     setDraft(emptySearch);
     setSearch(emptySearch);
-    setPage(1);
+    memory.page(1);
   }
 
   function remove(field: keyof SearchDraft) {
     if (field !== "query") setDateError("");
     setDraft((current) => ({ ...current, [field]: "" }));
     setSearch((current) => ({ ...current, [field]: "" }));
-    setPage(1);
+    memory.page(1);
   }
 
   return (
     <ArticleBoundary
       key={attempt}
       retry={() => {
-        setSelectedId(null);
+        memory.select(null);
         setAttempt((n) => n + 1);
       }}
     >
@@ -488,12 +508,10 @@ export function Articles({ access }: { access: Access }) {
         ascending={ascending}
         search={search}
         selectedId={selectedId}
-        select={setSelectedId}
-        change={setPage}
-        sort={() => {
-          setAscending((value) => !value);
-          setPage(1);
-        }}
+        memory={memory}
+        select={(id) => leave(() => memory.select(id))}
+        change={(next) => leave(() => memory.page(next))}
+        sort={() => leave(() => memory.page(1, !ascending))}
       />
     </ArticleBoundary>
   );

@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MantineProvider } from "@mantine/core";
 import { createServer } from "vite";
+import { createArticleMemory } from "../src/features/articles/memoController.ts";
 
 test("詳細コンポーネントは欠損と不正URLを画面に表示する", async () => {
   const server = await createServer({
@@ -22,7 +23,8 @@ test("詳細コンポーネントは欠損と不正URLを画面に表示する",
           React.createElement(ArticleDetail, {
             article,
             onBack() {},
-            loadMemos: async () => [],
+            memory: createArticleMemory(),
+            access: { signal: new AbortController().signal },
           }),
         ),
       );
@@ -66,7 +68,7 @@ test("詳細コンポーネントは欠損と不正URLを画面に表示する",
   }
 });
 
-test("一覧とメモの取得状態を表示する", async () => {
+test("一覧の取得状態を表示する", async () => {
   const server = await createServer({
     server: { middlewareMode: true },
     appType: "custom",
@@ -74,9 +76,6 @@ test("一覧とメモの取得状態を表示する", async () => {
   try {
     const { ArticleStatus } = await server.ssrLoadModule(
       "/src/features/articles/Articles.tsx",
-    );
-    const { MemoStatus } = await server.ssrLoadModule(
-      "/src/features/articles/ArticleDetail.tsx",
     );
     const render = (Component, state) =>
       renderToStaticMarkup(
@@ -96,14 +95,6 @@ test("一覧とメモの取得状態を表示する", async () => {
             { kind: "success", data: { items: [], total: 0 } },
             /記事はまだありません/,
           ],
-        ],
-      ],
-      [
-        MemoStatus,
-        [
-          [{ kind: "loading" }, /メモを読み込んでいます/],
-          [{ kind: "error" }, /メモを取得できませんでした/],
-          [{ kind: "success", memos: [] }, /メモがありません/],
         ],
       ],
     ]) {
